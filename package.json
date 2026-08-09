@@ -1,0 +1,21 @@
+{
+  "name": "xiaomi-image-bed",
+  "version": "1.0.0",
+  "description": "单用户图床：公开画廊、登录管理、实况照片、HDR、超高清，无数据库",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "hashpass": "node scripts/hashpass.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^4.21.2",
+    "multer": "^2.2.0",
+    "sharp": "^0.33.5"
+  }
+}

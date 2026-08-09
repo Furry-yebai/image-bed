@@ -1,0 +1,8 @@
+node_modules/
+uploads/
+data/
+config/config.json
+.env
+*.log
+*.tmp
+.DS_Store

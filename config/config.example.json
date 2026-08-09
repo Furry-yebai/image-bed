@@ -1,0 +1,36 @@
+{
+  "port": 3000,
+  "user": {
+    "username": "admin",
+    "passwordHash": "运行 npm run hashpass 生成 bcrypt 哈希后填入"
+  },
+  "session": {
+    "secret": "换成一串随机长字符串，或用环境变量 IB_SESSION_SECRET 覆盖",
+    "maxAgeDays": 7,
+    "cookieSecure": false
+  },
+  "storage": {
+    "type": "local",
+    "options": {
+      "rootDir": "./uploads"
+    }
+  },
+  "upload": {
+    "maxFileSizeMB": 30,
+    "maxFiles": 100,
+    "allowedExtensions": [
+      ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".heif", ".bmp",
+      ".mp4", ".mov", ".m4v"
+    ],
+    "videoExtensions": [".mp4", ".mov", ".m4v"]
+  },
+  "image": {
+    "ultraHdThresholdMB": 20,
+    "previewThresholdMB": 5,
+    "thumb": { "width": 400, "quality": 80 },
+    "preview": { "maxWidth": 2560, "quality": 82 }
+  },
+  "security": {
+    "loginRateLimit": { "windowMs": 60000, "max": 5 }
+  }
+}
