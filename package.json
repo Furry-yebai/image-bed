@@ -1,7 +1,25 @@
 {
   "name": "xiaomi-image-bed",
   "version": "1.0.0",
-  "description": "单用户图床：公开画廊、登录管理、实况照片、HDR、超高清，无数据库",
+  "description": "单用户图床：瀑布流画廊、实况照片、HDR 与超高清识别，带登录防护、人机验证与来源地区识别的管理后台，零外部数据库依赖",
+  "license": "AGPL-3.0-only",
+  "homepage": "https://pic.yebaiwn.top",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Furry-yebai/image-bed.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Furry-yebai/image-bed/issues"
+  },
+  "keywords": [
+    "image-bed",
+    "image-hosting",
+    "gallery",
+    "live-photo",
+    "express",
+    "sharp",
+    "sqlite"
+  ],
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
