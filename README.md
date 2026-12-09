@@ -307,7 +307,48 @@ client_max_body_size 64m;
 - **更新**：`cd /opt/image-bed && git pull && docker compose up -d --build`。
 - **看日志**：1Panel「容器 → image-bed → 日志」，或 `docker compose logs -f`。
 
-### 6. 用 1Panel「编排」管理（可选）
+### 6. 内存占用与调优
+
+容器常驻 40~90MB 是正常的（Node 运行时 + libvips + SQLite）。如果看到 300~400MB，通常是三件事叠加：
+
+1. **sharp 解码大图**：50MB 的 JPEG 可能是 8000×6000（48MP），解码后每像素 3~4 字节，单张就要 150~200MB 瞬时峰值。
+2. **同时上传的组数**：并发 3 组大图，峰值直接乘以 3。
+3. **Node 堆只涨不还**：默认上限约 2GB，处理过大图后 RSS 会停在较高水位，看起来像"泄漏"，其实是没归还给系统。
+
+`docker-compose.yml` 里已经预设了三个环境变量压住这些：
+
+```yaml
+NODE_OPTIONS: "--max-old-space-size=256"   # V8 堆封顶 256MB
+MALLOC_ARENA_MAX: "2"                      # glibc 内存池收敛，减少碎片化虚高
+VIPS_CONCURRENCY: "1"                      # libvips 单线程解码，省掉多份缓冲
+```
+
+配合「安全管理 → 上传限制 → 同时上传」设成 **1**，峰值能再降一半。代价是批量上传稍慢，对单用户图床完全可以接受。
+
+实测口径用 `docker stats --no-stream image-bed` 看 `MEM USAGE / LIMIT`；判断是否真泄漏，看连续上传十几张后数值是否持续单调上升，而不是停在一个水位。想临时观察：
+
+```bash
+docker stats --no-stream image-bed
+docker compose exec image-bed node -e "console.log(process.memoryUsage())"
+```
+
+### 7. 后台改动能写回哪里
+
+容器里的 `/app` 是镜像的一份拷贝，**只有三个目录挂到了宿主机**，其余都随镜像走：
+
+| 容器内路径 | 宿主机路径 | 内容 | 后台改动是否生效 |
+|---|---|---|---|
+| `/app/config/config.json` | `/opt/image-bed/config/config.json` | 密码哈希、会话密钥、人机验证、登录防护、上传并发 | 写回宿主机，重启后仍在 |
+| `/app/data` | `/opt/image-bed/data` | SQLite：图片记录、分类、封禁名单 | 写回，重建容器不丢 |
+| `/app/uploads` | `/opt/image-bed/uploads` | 原图、缩略图、实况视频 | 写回 |
+| `/app/src`、`/app/public` | 无（镜像内） | 程序代码与前端 | **不会**：宿主 `git pull` 后必须 `docker compose up -d --build` |
+
+由此带来两个容易误解的现象：
+
+- 用 1Panel 文件管理器改 `/opt/image-bed/public` 里的文件，线上**看不到变化**——运行的容器读的是镜像内的副本，得重新构建；想快速看效果就用「网站 → 配置文件」那类不经过容器的改动，或本地跑 `npm run dev`。
+- 容器内进程是 root（镜像没有 `USER` 指令），所以后台写出来的 `config.json`、`index.db`、上传的文件在宿主机上属主是 `root:root`。1Panel 本身以 root 运行，编辑不受影响；但如果你以后改成非 root 用户运行，要先把这三个目录 `chown` 成对应 UID。
+
+### 8. 用 1Panel「编排」管理（可选）
 
 不想用命令行，就在「容器 → 编排 → 创建编排」里粘贴 `docker-compose.yml` 的内容，但把构建上下文和挂载改成绝对路径：
 

@@ -19,3 +19,9 @@ services:
     environment:
       TZ: Asia/Shanghai
       NODE_ENV: production
+      # 内存调优（三道闸）：V8 堆上限、glibc 内存池、libvips 线程数。
+      # Node 默认允许堆长到 2GB 且不主动归还；sharp 每多一个线程就多一份解码缓冲。
+      # 单用户图床用不到这么多，压到 256MB / 1 线程足够，处理大图会稍慢一点。
+      NODE_OPTIONS: "--max-old-space-size=256"
+      MALLOC_ARENA_MAX: "2"
+      VIPS_CONCURRENCY: "1"
