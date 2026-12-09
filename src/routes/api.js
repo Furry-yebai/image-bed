@@ -84,15 +84,15 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
   const router = express.Router();
   const shape = publicShape;
 
-  /* 把改动写回 config/config.json（没有配置文件时只影响本次运行） */
+  /* 把改动写回 config/config.json；写不进去就把原因带回去给前端 */
   function persistConfig() {
-    if (typeof persist !== 'function') return false;
+    if (typeof persist !== 'function') return { ok: false, error: '没有配置文件写入通道' };
     try {
       persist(config);
-      return true;
+      return { ok: true };
     } catch (e) {
       console.error(`[config] 写入失败: ${e.message}`);
-      return false;
+      return { ok: false, error: /EROFS|EACCES|EPERM/.test(e.message) ? '配置文件只读' : e.message };
     }
   }
 
@@ -397,7 +397,7 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
     if (!changed.length) return res.status(400).json({ error: '没有需要保存的设置' });
 
     const saved = persistConfig();
-    res.json({ ok: true, persisted: saved, changed });
+    res.json({ ok: true, persisted: saved.ok, persistError: saved.error || null, changed });
   });
 
   /** 改密码：需要当前密码；成功后立刻换密钥，所有设备强制重新登录 */
@@ -413,7 +413,7 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
     auth.logs.length = 0;
     const saved = persistConfig();
     res.clearCookie(COOKIE_NAME, { path: '/' });
-    res.json({ ok: true, persisted: saved, revoked: true });
+    res.json({ ok: true, persisted: saved.ok, persistError: saved.error || null, revoked: true });
   });
 
   /** 解除某个 IP 的封禁 */
@@ -435,7 +435,7 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
     auth.rotateSecret();
     const saved = persistConfig();
     res.clearCookie(COOKIE_NAME, { path: '/' });
-    res.json({ ok: true, persisted: saved });
+    res.json({ ok: true, persisted: saved.ok, persistError: saved.error || null });
   });
 
   router.post('/upload', auth.requireAuth.bind(auth), (req, res) => {

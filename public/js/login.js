@@ -50,20 +50,60 @@
     });
   }
 
+  /** Turnstile 没加载出来时给个能点的重试，而不是一句"刷新页面" */
+  function showTurnstileError(reason) {
+    const slot = el('captcha').querySelector('#turnstile-slot');
+    if (!slot) return;
+    try {
+      if (window.turnstile && turnstileWidget != null) window.turnstile.remove(turnstileWidget);
+    } catch {}
+    turnstileWidget = null;
+    turnstileToken = '';
+    slot.innerHTML = `
+      <div class="captcha-fallback">
+        <p>人机验证没能加载${reason ? `：${reason}` : ''}</p>
+        <button type="button" class="captcha-retry">重新加载</button>
+      </div>
+    `;
+    slot.querySelector('.captcha-retry').addEventListener('click', () => {
+      slot.innerHTML = '';
+      slot.classList.remove('is-failed');
+      mountTurnstile();
+    });
+    slot.classList.add('is-failed');
+  }
+
   async function mountTurnstile() {
-    const box = el('captcha');
+    const slot = el('captcha').querySelector('#turnstile-slot');
+    if (!slot) return;
     try {
       await loadTurnstileScript();
       const theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-      turnstileWidget = window.turnstile.render('#turnstile-slot', {
+      /* 窄屏用 compact（150×140），够宽用 flexible（随容器自适应）。
+         两种都由 Cloudflare 按真实尺寸渲染，不会自己缩放，文字不会发虚 */
+      const size = (slot.clientWidth || 300) < 320 ? 'compact' : 'flexible';
+      turnstileWidget = window.turnstile.render(slot, {
         sitekey: captchaCfg.siteKey,
         theme,
+        size,
+        language: 'zh-cn',
+        appearance: 'always',
+        retry: 'auto',
+        'refresh-expired': 'auto',
         callback: (token) => { turnstileToken = token; },
         'expired-callback': () => { turnstileToken = ''; },
-        'error-callback': () => { turnstileToken = ''; }
+        'timeout-callback': () => {
+          turnstileToken = '';
+          showTurnstileError('验证超时');
+        },
+        'error-callback': (code) => {
+          turnstileToken = '';
+          showTurnstileError(code === '110200' ? '站点域名没在后台登记' : '请检查网络或站点密钥');
+          return true;
+        }
       });
     } catch (err) {
-      box.innerHTML = `<p class="captcha-note is-error">${err.message}，请刷新页面重试</p>`;
+      showTurnstileError(err.message);
     }
   }
 

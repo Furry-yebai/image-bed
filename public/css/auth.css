@@ -385,8 +385,39 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 66px;
+  width: 100%;
+  min-height: 65px;
 }
+.turnstile-slot.is-failed { min-height: 0; }
+
+/* 加载失败时的兜底：给一句原因和一个能点的重试 */
+.captcha-fallback {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px dashed color-mix(in srgb, var(--danger) 34%, var(--border));
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  text-align: center;
+}
+.captcha-fallback p {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--danger);
+  text-wrap: pretty;
+}
+.captcha-retry {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 180ms var(--ease), color 180ms var(--ease);
+}
+.captcha-retry:hover { border-color: var(--accent); color: var(--accent-strong); }
 .captcha-note {
   margin: 6px 0 0;
   text-align: center;

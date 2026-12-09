@@ -1179,7 +1179,7 @@
       ['Cookie Secure', info.session.cookieSecure ? '已开启' : '关闭（HTTP 环境）'],
       ['上次更换密钥', timeText(info.session.rotatedAt)],
       ['密码更新时间', timeText(info.passwordUpdatedAt)],
-      ['设置持久化', info.persisted ? '已启用（会写回配置文件）' : '未启用（仅本次运行有效）']
+      ['设置持久化', info.persisted ? '已启用（会写回配置文件）' : '未启用（配置文件不可写）']
     ]);
 
     const sel = $('sec-days');
@@ -1228,6 +1228,12 @@
     el.innerHTML = values
       .map((v) => `<option value="${v}"${Number(v) === Number(current) ? ' selected' : ''}>${label(v)}</option>`)
       .join('');
+  }
+
+  /** 保存结果提示：写不进配置文件时必须说清楚，否则重启就回滚了 */
+  function saveHint(res, okText) {
+    if (res.persisted) return Toast.show(okText);
+    Toast.error(`${okText}，但没能写回配置文件（${res.persistError || '未知原因'}），重启后会恢复原设置`);
   }
 
   function renderGuard(rl) {
@@ -1299,7 +1305,7 @@
           }
         })
       });
-      Toast.show(res.persisted ? '登录防护规则已保存' : '登录防护规则已保存（仅本次运行有效）');
+      saveHint(res, '登录防护规则已保存');
       await loadSecurity();
     } catch (err) {
       Toast.error(err.message);
@@ -1389,7 +1395,7 @@
         method: 'POST',
         body: JSON.stringify({ sessionMaxAgeDays: days })
       });
-      Toast.show(res.persisted ? `有效期已设为 ${days} 天` : `有效期已设为 ${days} 天（仅本次运行有效）`);
+      saveHint(res, `有效期已设为 ${days} 天`);
       await loadSecurity();
     } catch (err) {
       Toast.error(err.message);
@@ -1424,9 +1430,7 @@
         body: JSON.stringify({ captcha: payload })
       });
       const label = payload.type === 'turnstile' ? 'Cloudflare Turnstile' : '图形验证码';
-      Toast.show(payload.enabled
-        ? (res.persisted ? `已开启人机验证：${label}` : `已开启人机验证：${label}（仅本次运行有效）`)
-        : '已关闭人机验证');
+      saveHint(res, payload.enabled ? `已开启人机验证：${label}` : '已关闭人机验证');
       await loadSecurity();
     } catch (err) {
       Toast.error(err.message);

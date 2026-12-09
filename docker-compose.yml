@@ -11,8 +11,8 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
-      # 配置只读挂载，改完 config/config.json 后 docker compose restart 生效
-      - ./config/config.json:/app/config/config.json:ro
+      # 配置要可写：后台改密码、开关人机验证会把设置写回这个文件
+      - ./config/config.json:/app/config/config.json
       # 数据与图片必须在宿主机上，否则重建容器就丢
       - ./data:/app/data
       - ./uploads:/app/uploads

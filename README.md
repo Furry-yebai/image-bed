@@ -226,6 +226,7 @@ sudo systemctl restart image-bed     # pm2 用 pm2 reload image-bed
 | 后台登录日志全是 `127.0.0.1`、一个人输错全员被封 | `security.trustProxy` 没设成 `1` |
 | 后台 / 直链 404 | systemd 的 `WorkingDirectory` 不对，`data/`、`uploads/` 指错地方 |
 | sharp 报 `Could not load the "sharp" module` | 在别的平台装过 `node_modules`，删掉重新 `npm ci` |
+| 后台保存设置提示「没能写回配置文件」 | `config/config.json` 设成了只读挂载，或运行用户没有写权限 |
 | 想换端口 | 改 `config.json` 的 `port` 或环境变量 `PORT`，同时改 Nginx `proxy_pass` |
 
 ## 用 1Panel 部署
@@ -257,6 +258,8 @@ docker compose run --rm -it image-bed node scripts/hashpass.js
 - `security.trustProxy`: `1`（**1Panel 反代后面必须填**，否则后台看到的来源 IP 全是内网地址，一个人输错密码就可能把整站访客都封掉）
 
 镜像里已经带了 bcryptjs，所以用 `docker compose run` 算哈希，宿主机不用装 Node。这两项没替换就启动的话，容器会打印「配置还没填完」并退出，日志在 1Panel 容器页能看到具体缺哪项。
+
+`config/config.json` 必须**挂载成可写**（compose 里不要加 `:ro`）：后台改密码、保存会话有效期、开关人机验证都会把设置写回这个文件，只读挂载时改动只在本进程有效，重启就回滚。
 
 ### 3. 启动容器
 
@@ -305,7 +308,7 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
-      - /opt/image-bed/config/config.json:/app/config/config.json:ro
+      - /opt/image-bed/config/config.json:/app/config/config.json
       - /opt/image-bed/data:/app/data
       - /opt/image-bed/uploads:/app/uploads
     environment:
