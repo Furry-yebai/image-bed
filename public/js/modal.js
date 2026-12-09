@@ -8,7 +8,7 @@
     overlay.className = 'modal-overlay';
     overlay.setAttribute('hidden', '');
     overlay.innerHTML = `
-      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal" role="alertdialog" aria-modal="true" aria-labelledby="modal-title" data-glass data-glass-bevel="48" data-glass-scale="26" data-glass-aberration="12" data-glass-tint="0.55" data-glass-frost="3">
         <h3 class="modal-title" id="modal-title"></h3>
         <p class="modal-text" id="modal-text"></p>
         <div class="modal-actions">

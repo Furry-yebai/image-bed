@@ -1,26 +1,30 @@
 # 夜白的图床
 
-一个单用户图床。画廊公开，任何人都能浏览；上传和管理需要登录。没有数据库，数据都存在本地 JSON 文件里。
+一个单用户图床。画廊公开，任何人都能浏览；上传和管理需要登录。图片存本地文件系统，索引与分类存单文件 SQLite，无需部署数据库服务。
 
 ![License](https://img.shields.io/badge/license-MIT-blue)
-![Node](https://img.shields.io/badge/node-%3E%3D18-green)
+![Node](https://img.shields.io/badge/node-%3E%3D20-green)
 
 ## 功能
 
 - 瀑布流画廊，滚动加载，按上传日期分组，最新/最旧可切换
 - 拖拽上传，实时进度条；同名 JPG + MP4 自动合并成一张实况照片
-- 分类管理：给照片归类、重命名分类、删除分类
-- 大于 5MB 的图自动生成压缩预览，超高清、HDR 自动识别并打标
+- 上传后**直接用文件名当直链**（`/i/海边日落.jpg`），同名自动加 `-2`
+- 只生成缩略图（随机文件名，换图/改名不会命中 CDN 旧缓存），不做预览图
+- 分类管理：给照片归类、重命名分类、删除分类；单张图片支持重命名
+- 超高清、HDR 自动识别并打标
+- 后台分四个视图：概览 / 图片管理 / 分类管理 / 上传，另有安全管理页
+- 安全管理：改密码（保存后所有设备强制退出）、可选会话有效期、人机验证开关（图形验证码 / Cloudflare Turnstile）、可配置的登录防护（统计时长 / 允许失败次数 / 封禁时长 1 分钟~永久）、已封禁 IP 名单与一键解除、最近 20 次登录日志
 - 灯箱查看，支持缩放、复制链接、下载
 - 明暗主题切换
 
 ## 技术栈
 
-Node.js + Express。图像处理用 sharp，上传用 multer，密码校验用 bcryptjs。前端是原生 JS 和 CSS，没有框架。
+Node.js + Express。图像处理用 sharp，上传用 multer，密码校验用 bcryptjs，索引存储用 better-sqlite3。前端是原生 JS 和 CSS，没有框架。
 
 ## 快速开始
 
-需要 Node.js 18 以上。
+需要 Node.js 20 以上。
 
 ```bash
 npm install
@@ -44,7 +48,7 @@ npm start
 npm run dev
 ```
 
-打开 http://localhost:3000 浏览画廊，/upload.html 是上传和管理页。
+打开 http://localhost:3000 浏览画廊，登录后直接进入 /manage.html 后台（左侧菜单：`#/overview` 概览、`#/photos` 图片管理、`#/categories` 分类管理、`#/upload` 上传、`#/security` 安全管理）。旧地址 /upload.html 会跳转到后台上传视图。
 
 ## 配置
 
@@ -53,6 +57,7 @@ npm run dev
 | 字段 | 说明 | 默认 |
 |------|------|------|
 | port | 监听端口 | 3000 |
+| dataDir | 数据库与索引目录 | ./data |
 | user.username | 管理员用户名 | admin |
 | user.passwordHash | bcrypt 密码哈希，用 `npm run hashpass` 生成 | 空 |
 | session.secret | 会话签名密钥 | 需改掉 |
@@ -60,13 +65,58 @@ npm run dev
 | session.cookieSecure | 仅 HTTPS 下发送 cookie | false |
 | storage.type | 存储方式，目前只有 local | local |
 | storage.options.rootDir | 图片存放目录 | ./uploads |
-| upload.maxFileSizeMB | 单文件大小上限 | 30 |
+| upload.maxFileSizeMB | 单文件大小上限 | 50 |
 | upload.maxFiles | 单次最多上传的文件数 | 100 |
 | upload.allowedExtensions | 允许的扩展名 | jpg/png/webp/gif/avif/heic/mp4 等 |
-| image.ultraHdThresholdMB | 判定超高清的大小阈值 | 20 |
-| image.previewThresholdMB | 超过该大小生成预览图 | 5 |
-| image.thumb / image.preview | 缩略图与预览图参数 | 见文件 |
-| security.loginRateLimit | 登录限流 | 5 次/分钟 |
+| image.ultraHdMinPixels | 判定超高清的最小像素数 | 33177600（约 8K） |
+| image.thumb | 缩略图参数（只生成缩略图，不做预览图） | 见文件 |
+| security.loginRateLimit.windowMs | 失败统计窗口 | 60000（1 分钟） |
+| security.loginRateLimit.max | 窗口内允许的失败次数，达到即封禁 | 5 |
+| security.loginRateLimit.banMs | 封禁时长；0 表示永久 | 900000（15 分钟） |
+| security.loginLogSize | 内存里保留多少条登录日志 | 50 |
+| security.captcha.enabled | 登录是否要求人机验证 | false |
+| security.captcha.type | `image`（svg-captcha 生成 + 光栅化扭曲）或 `turnstile` | image |
+| security.captcha.turnstileSiteKey / turnstileSecret | Cloudflare Turnstile 密钥；启用 Turnstile 时必填 | 空 |
+
+## 标记规则
+
+- **超高清**：原图分辨率达到 `image.ultraHdMinPixels`（默认 33177600 像素，约 8K）。按像素判定，与文件体积无关。想改成 4K 口径，把它设为 `8294400` 即可。
+- **HDR**：由位深决定，位深大于 8 bit 才标记。AVIF/HEIF 只是容器，8bit 的不再被误标为 HDR。
+
+## 数据存储与迁移
+
+索引与分类存在 `data/index.db`（SQLite，WAL 模式）。首次启动时若检测到旧的 `data/index.json` 或 `data/categories.json`，会自动导入并改名为 `*.migrated-<时间戳>` 备份，不会删除原数据。升级到 SQLite 之后，图片分页走 `(created_at, id)` 复合游标，写入只影响单行。
+
+## 测试
+
+```bash
+npm test
+```
+
+覆盖会话校验（含畸形 cookie）、登录限流、上传分组与孤儿文件清理、游标分页（含记录被删后继续翻页）、旧 JSON 数据迁移、按文件名生成 ID 与重名处理、重命名、改密码后强制下线、会话有效期与人机验证设置、图形验证码登录、CSP 按需放行 Turnstile、可配置登录防护与 IP 封禁/解除。测试使用独立临时目录，不会读写你的 `data/` 与 `uploads/`。
+
+## 直链与重命名
+
+上传后公开 ID 就是去掉扩展名的文件名（保留中英文与数字，其余字符折成短横线），所以 `IMG_2043.JPG` 的直链是 `/i/IMG_2043.jpg`。同名会自动变成 `IMG_2043-2.jpg`。缩略图是 `/i/<ID>/<8 位随机名>.webp`，随机名固定不变；旧的 `/i/<ID>/thumb` 链接仍然可用。
+
+在后台图片详情里可以重命名：只换公开 ID（也就是直链），磁盘上的原图、缩略图文件不动，因此重命名不会产生任何复制或转码开销。重命名后旧直链会失效。
+
+预览图已经取消：只保留缩略图，点开大图直接加载原图。旧记录里的预览图会在启动时自动删除并回收体积。
+
+## 登录与安全
+
+登录可以要求人机验证，在后台「安全管理」里切换：
+
+- **图形验证码**：用 [svg-captcha](https://github.com/produck/svg-captcha) 生成字形（自带字体，输出是矢量路径而不是文本，脚本读不出答案），再交给 sharp 光栅化成 PNG，并叠加逐字符旋转/斜切与波浪扭曲——每个字的形变都不同，模板匹配也不好使。3 分钟有效、一次性使用，不依赖系统字体也不需要外网；
+- **Cloudflare Turnstile**：填 Site Key / Secret Key 后启用，服务端会用 `siteverify` 校验 token，并只在启用时把 `challenges.cloudflare.com` 加进 CSP。
+
+会话有效期（1 / 3 / 7 / 14 / 30 / 90 / 365 天）只对之后的新登录生效。**修改密码会立即更换会话密钥**，所有设备（包括当前这台）都会退出，需要用新密码重新登录。
+
+登录防护可配置三件事：**统计时长**（1 / 5 / 15 / 30 / 60 分钟）、**允许失败次数**（3 / 5 / 10 / 20）、**封禁时长**（1 / 5 / 15 / 30 / 60 分钟、1 天、7 天、永久）。在窗口内失败次数达标后，该 IP 会被封禁并写进 `data/index.db` 的 `login_bans` 表，**重启后依然有效**；封禁期间再来尝试只会被挡下并累加「期间尝试」次数。
+
+每次登录失败都会当场提示还剩几次机会（剩 2 次以内时说明「再失败 N 次将被封禁」），触发封禁的那一刻直接显示解锁倒计时；刷新登录页也会通过 `/api/auth/status` 恢复锁定状态，按钮在倒计时结束前保持禁用。
+
+后台「已封禁的 IP」列出每个 IP 的失败次数、封禁时间、剩余时间与期间尝试次数，可以单条解除或一键全部解除。登录日志（最近 20 次：时间、成功/失败、来源 IP、设备、失败原因）只存在内存里，重启即清空。
 
 ## 实况照片
 
@@ -77,9 +127,10 @@ npm run dev
 ```
 server.js              入口
 config/config.example.json  配置模板（复制为 config.json 后填写）
-data/                  运行时数据：index.json（图片记录）、categories.json（分类）
+data/                  运行时数据：index.db（图片记录与分类）
 public/                前端页面与静态资源
-src/                   服务端逻辑
+src/                   服务端逻辑（db.js 建库与迁移，gallery.js 数据访问）
+test/                  node:test 回归测试
 uploads/               图片文件，按 年/月 分目录
 scripts/hashpass.js    生成密码哈希
 ```

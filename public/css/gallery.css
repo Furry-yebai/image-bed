@@ -1,49 +1,135 @@
-/* masonry gallery */
+/* ============================================================
+   画廊：位置由 js/gallery.js 计算（绝对定位，时间序稳定）
+   卡片是白色相框：细边 + 柔和阴影 + 悬停上浮与柔光扫过
+   ============================================================ */
+
 .masonry {
-  column-gap: var(--space-4);
-  column-count: 1;
+  position: relative;
+  display: block;
+  min-height: 1px;
 }
-@media (min-width: 640px) { .masonry { column-count: 2; } }
-@media (min-width: 1024px) { .masonry { column-count: 3; } }
-@media (min-width: 1440px) { .masonry { column-count: 4; } }
+.masonry > * {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ---------- 日期分组 ---------- */
+
+.date-group-head {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+  padding-bottom: 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text-faint);
+  white-space: nowrap;
+  animation: fadeIn 400ms var(--ease) both;
+}
+.date-group-head::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(to right, var(--border-strong), transparent);
+}
+
+/* ---------- 卡片 ---------- */
 
 .card-link {
+  position: absolute;
   display: block;
-  text-decoration: none;
-  position: relative;
-  break-inside: avoid;
-  margin-bottom: var(--space-4);
-  border-radius: var(--radius);
+  padding: 6px;
   overflow: hidden;
-  background: var(--surface-2);
   border: 1px solid var(--border);
-  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease), border-color var(--dur) var(--ease);
-  animation: riseIn 460ms var(--ease) both;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  text-decoration: none;
+  animation: cardIn 480ms var(--ease-out) both;
+  transition:
+    transform 260ms var(--ease-out),
+    box-shadow 260ms var(--ease-out),
+    border-color 260ms var(--ease-out);
 }
+[data-theme='dark'] .card-link {
+  background: var(--surface);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 20px -10px rgba(0, 0, 0, 0.6);
+}
+
+/* 内嵌亮边：相框的玻璃芯 */
+.card-link::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(16, 24, 32, 0.05),
+    inset 1px 0 0 rgba(255, 255, 255, 0.45);
+}
+
+/* 悬停时掠过一道柔光 */
+.card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0) 42%,
+    rgba(255, 255, 255, 0.34) 50%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  transform: translateX(-130%);
+  transition: transform 760ms var(--ease-out);
+}
+.card-link:hover::after { transform: translateX(130%); }
+
 .card-link:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow-md);
+  transform: translateY(-6px);
   border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+  z-index: 2;
+}
+[data-theme='dark'] .card-link:hover {
+  border-color: var(--border-strong);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 20px 44px -18px rgba(0, 0, 0, 0.75);
+}
+
+.card-link:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent), var(--shadow-md);
+  z-index: 3;
 }
 
 .card-media {
   display: block;
   width: 100%;
-  height: auto;
+  height: 100%;
   object-fit: cover;
+  border-radius: calc(var(--radius-lg) - 6px);
   cursor: zoom-in;
-  transition: opacity var(--dur) var(--ease), transform 480ms var(--ease);
+  transition: opacity 300ms var(--ease), transform 620ms var(--ease-out);
 }
 .card-media.lazy { opacity: 0; }
 .card-media.loaded { opacity: 1; }
-.card-link:hover .card-media { transform: scale(1.045); }
+.card-link:hover .card-media { transform: scale(1.035); }
+
+/* ---------- 标记 ---------- */
 
 .card-badges {
   position: absolute;
-  top: var(--space-2);
-  left: var(--space-2);
+  top: 14px;
+  left: 14px;
   display: flex;
-  gap: var(--space-1);
+  gap: 6px;
   pointer-events: none;
 }
 
@@ -51,82 +137,103 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 8px;
-  border-radius: 999px;
+  padding: 3px 9px;
+  border-radius: var(--pill);
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  color: #14202c;
   font-size: 11px;
-  font-weight: 700;
-  color: #fff;
-  backdrop-filter: blur(4px);
-  background: rgba(0, 0, 0, 0.45);
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 8px rgba(8, 22, 38, 0.2);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
 }
 .badge .icon { width: 12px; height: 12px; }
-.badge-live { background: color-mix(in srgb, var(--live) 85%, #000); }
-.badge-hdr { background: color-mix(in srgb, var(--hdr) 85%, #000); }
-.badge-uhd { background: rgba(0, 0, 0, 0.55); }
+.badge-live { color: #0b4a80; background: rgba(232, 245, 255, 0.85); }
+.badge-hdr { color: #7a3606; background: rgba(255, 242, 228, 0.86); }
+.badge-uhd { color: #14202c; }
+
+/* ---------- 底部元信息 ---------- */
 
 .card-footer {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  padding: var(--space-3);
+  left: 6px;
+  right: 6px;
+  bottom: 6px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-end;
   gap: var(--space-2);
-  font-size: 12px;
+  padding: 30px 12px 10px;
+  border-radius: 0 0 calc(var(--radius-lg) - 6px) calc(var(--radius-lg) - 6px);
   color: #fff;
-  background: linear-gradient(to top, rgba(0,0,0,0.55), transparent);
+  font-size: 12px;
+  background: linear-gradient(to top, rgba(6, 16, 28, 0.76), rgba(6, 16, 28, 0));
   opacity: 0;
-  transition: opacity var(--dur) var(--ease);
+  transform: translateY(8px);
+  transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out);
 }
-.card-link:hover .card-footer, .card-link:focus-within .card-footer { opacity: 1; }
+.card-link:hover .card-footer,
+.card-link:focus-within .card-footer { opacity: 1; transform: translateY(0); }
 
-.card-size { font-weight: 700; text-shadow: 0 1px 2px rgba(0,0,0,0.4); }
+.card-size { font-variant-numeric: tabular-nums; font-weight: 500; }
+
 .card-cat {
-  padding: 2px 10px;
-  border-radius: 999px;
+  padding: 3px 10px;
+  border-radius: var(--pill);
+  background: rgba(255, 255, 255, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   font-size: 11px;
-  font-weight: 700;
-  background: color-mix(in srgb, var(--accent) 80%, #000);
-  text-shadow: none;
+  font-weight: 500;
 }
 
-/* date group headers inside the masonry */
-.date-group-head {
-  column-span: all;
-  margin: var(--space-5) 0 0;
-  padding-bottom: var(--space-2);
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  color: var(--text-soft);
+.card-footer .icon-btn {
+  width: 28px;
+  height: 28px;
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  background: rgba(255, 255, 255, 0.18);
 }
-.date-group-head:first-child { margin-top: 0; }
+.card-footer .icon-btn:hover {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}
 
-/* skeleton items */
+@media (hover: none) {
+  .card-footer { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- 骨架与列表尾 ---------- */
+
 .skel-item {
-  break-inside: avoid;
-  margin-bottom: var(--space-4);
-  aspect-ratio: 4 / 3;
+  position: absolute;
+  border-radius: var(--radius-lg);
 }
 
-/* infinite scroll sentinel */
 .scroll-sentinel {
-  height: 64px;
+  height: 76px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.end-note { color: var(--text-faint); font-size: 14px; }
+.end-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--text-faint);
+  animation: fadeIn 400ms var(--ease) both;
+}
 
-/* empty gallery: center the placeholder in the viewport */
+/* ---------- 空画廊 ---------- */
+
 .gallery-page {
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 60px);
-  min-height: calc(100vh - 60px);
+  min-height: calc(100dvh - 96px);
+  min-height: calc(100vh - 96px);
 }
 .gallery-page > section {
   display: flex;
@@ -136,4 +243,10 @@
 .gallery-page .masonry:empty + .scroll-sentinel {
   flex: 1;
   height: auto;
+}
+
+@media (max-width: 760px) {
+  .card-link:hover { transform: none; }
+  .card-link:hover .card-media { transform: none; }
+  .scroll-sentinel { height: 60px; }
 }

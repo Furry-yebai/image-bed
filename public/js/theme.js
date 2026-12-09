@@ -4,10 +4,9 @@
 
   function apply(theme) {
     root.setAttribute('data-theme', theme);
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) {
-      meta.setAttribute('content', theme === 'dark' ? '#0E0E10' : '#FAFAFA');
-    }
+    document.querySelectorAll('meta[name="theme-color"]').forEach((meta) => {
+      meta.setAttribute('content', theme === 'dark' ? '#0d0e11' : '#ffffff');
+    });
   }
 
   function current() {

@@ -1,5 +1,6 @@
 (function () {
   let toggling = false;
+  let currentPage = '';
 
   function doThemeToggle(btn) {
     const done = () => { toggling = false; };
@@ -28,29 +29,19 @@
   function renderHeader(active) {
     const slot = document.querySelector('[data-slot="header"]');
     if (!slot) return;
-
-    const nav = [
-      { href: '/', label: '全部', key: 'home' }
-    ];
+    currentPage = active || '';
 
     slot.innerHTML = `
-      <header class="site-header">
+      <header class="site-header" data-glass data-glass-bevel="24" data-glass-scale="46" data-glass-aberration="18" data-glass-tint="0.44" data-glass-frost="1">
         <div class="header-inner">
           <a class="brand" href="/">
             <span class="brand-mark" aria-hidden="true">${Icon.icon('imageSquare', 'sm')}</span>
             <span class="brand-name">夜白的图床</span>
           </a>
-          <nav class="nav" aria-label="主导航">
-            ${nav.map(n => `<a class="nav-link ${active === n.key ? 'active' : ''}" href="${n.href}">${n.label}</a>`).join('')}
-          </nav>
+          <nav class="nav" data-slot="cats" aria-label="分类筛选"></nav>
           <div class="header-actions">
-            ${active === 'home' ? `
-            <div class="sort-toggle" data-slot="sort" role="group" aria-label="排序方式">
-              <button type="button" data-sort="latest" class="active" aria-pressed="true">最新</button>
-              <button type="button" data-sort="oldest" aria-pressed="false">最旧</button>
-            </div>` : ''}
             <span data-auth="logged" style="display:none">
-              <a class="btn btn-primary btn-sm" href="/upload.html">${Icon.icon('upload', 'sm')} 上传</a>
+              <a class="btn btn-primary btn-sm" href="/manage.html" data-page="manage">${Icon.icon('grid', 'sm')} 后台</a>
               <button class="icon-btn" id="logout-btn" aria-label="退出登录" title="退出登录">${Icon.icon('logout')}</button>
             </span>
             <span data-auth="guest" style="display:none">
@@ -94,14 +85,45 @@
       syncIcon();
     }
 
+    bindScrollState(slot.querySelector('.site-header'));
+
+    /* 当前页高亮 */
+    if (active) {
+      const cur = slot.querySelector(`[data-page="${active}"]`);
+      if (cur) {
+        cur.classList.add('is-current');
+        cur.setAttribute('aria-current', 'page');
+      }
+    }
+
     API.request('/api/auth/me').then((me) => {
       applyAuth(!!me.authed);
     }).catch(() => {});
   }
 
+  /* 滚动后顶栏加深：吸附态需要一条更明确的边界 */
+  function bindScrollState(header) {
+    if (!header) return;
+    let ticking = false;
+    const sync = () => {
+      header.classList.toggle('is-scrolled', window.scrollY > 4);
+      ticking = false;
+    };
+    const onScroll = () => {
+      if (ticking) return;
+      ticking = true;
+      requestAnimationFrame(sync);
+    };
+    sync();
+    window.addEventListener('scroll', onScroll, { passive: true });
+  }
+
   function applyAuth(authed) {
     document.querySelectorAll('[data-auth="logged"]').forEach(el => { el.style.display = authed ? '' : 'none'; });
-    document.querySelectorAll('[data-auth="guest"]').forEach(el => { el.style.display = authed ? 'none' : ''; });
+    /* 已经在登录页时不再显示"登录"按钮 */
+    document.querySelectorAll('[data-auth="guest"]').forEach(el => {
+      el.style.display = authed || currentPage === 'login' ? 'none' : '';
+    });
   }
 
   window.Header = { render: renderHeader };

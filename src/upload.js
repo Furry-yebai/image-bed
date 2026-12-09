@@ -1,17 +1,37 @@
 'use strict';
 
 const path = require('path');
-const { genId, dateDir, extOf } = require('./util');
-const { isStill, metaOf, generateThumbToBuffer, generatePreviewToBuffer } = require('./image');
+const { genId, dateDir, extOf, slugFromName } = require('./util');
+const { isStill, metaOf, generateThumbToBuffer } = require('./image');
 const { extractEmbeddedVideo } = require('./motion');
+
+const DEFAULT_ULTRA_HD_PIXELS = 33177600;
+const RESERVED_KEYS = new Set(['thumb', 'preview', 'motion']);
 
 function isVideo(ext, videoExts) {
   return videoExts.includes((ext || '').toLowerCase());
 }
 
-async function processUploadedFile(config, storage, file) {
+/** 主键冲突时依次试 -2、-3…，都满了再退回随机后缀 */
+function pickId(base, taken) {
+  if (typeof taken !== 'function' || !taken(base)) return base;
+  for (let n = 2; n < 1000; n++) {
+    const candidate = `${base}-${n}`;
+    if (!taken(candidate)) return candidate;
+  }
+  return `${base}-${genId(6)}`;
+}
+
+/** 缩略图用随机名，换图/重命名后 CDN 不会命中旧缓存 */
+function thumbKey() {
+  let key = genId(8);
+  while (RESERVED_KEYS.has(key)) key = genId(8);
+  return key;
+}
+
+async function processUploadedFile(config, storage, file, taken) {
   const ext = extOf(file.originalname);
-  const id = genId();
+  const id = pickId(slugFromName(file.originalname), taken);
   const dir = dateDir();
   const rel = `${dir}/${id}${ext}`;
 
@@ -87,7 +107,6 @@ async function buildRecord(config, storage, group) {
     f.size = size;
     record.size += size;
   }
-  record.ultraHd = record.size > config.image.ultraHdThresholdMB * 1024 * 1024;
 
   const localPath = storage.localPath ? storage.localPath(stillFile.path) : null;
   const metaInput = localPath || await storage.getBuffer(stillFile.path);
@@ -95,6 +114,12 @@ async function buildRecord(config, storage, group) {
   record.width = meta.width;
   record.height = meta.height;
   record.hdr = meta.hdr;
+
+  const minPixels = Number.isFinite(config.image.ultraHdMinPixels) && config.image.ultraHdMinPixels > 0
+    ? config.image.ultraHdMinPixels
+    : DEFAULT_ULTRA_HD_PIXELS;
+  const pixels = record.width && record.height ? record.width * record.height : 0;
+  record.ultraHd = pixels >= minPixels;
 
   return record;
 }
@@ -107,25 +132,17 @@ async function generateDerivatives(config, storage, record) {
   const localPath = storage.localPath ? storage.localPath(stillFile.path) : null;
   const input = localPath || await storage.getBuffer(stillFile.path);
 
-  const thumbPath = `${base}.thumb.webp`;
+  /* 只生成缩略图：预览图已取消，超过阈值的图直接走原图 */
+  const key = thumbKey();
+  const thumbPath = `${base}.${key}.webp`;
   if (await generateDerived(config.image.thumb, input, thumbPath, storage)) {
-    record.files.push({ kind: 'thumb', path: thumbPath, ext: '.webp', size: await storage.size(thumbPath) });
-  }
-
-  const previewThreshold = (config.image.previewThresholdMB || config.image.ultraHdThresholdMB || 5) * 1024 * 1024;
-  if (record.size > previewThreshold && isStill(stillFile.ext)) {
-    const previewPath = `${base}.preview.webp`;
-    if (await generateDerived(config.image.preview, input, previewPath, storage, true)) {
-      record.files.push({ kind: 'preview', path: previewPath, ext: '.webp', size: await storage.size(previewPath) });
-    }
+    record.files.push({ kind: 'thumb', path: thumbPath, ext: '.webp', size: await storage.size(thumbPath), key });
   }
   return record;
 }
 
-async function generateDerived(cfg, input, relPath, storage, isPreview) {
-  const out = isPreview
-    ? await generatePreviewToBuffer(input, cfg)
-    : await generateThumbToBuffer(input, cfg);
+async function generateDerived(cfg, input, relPath, storage) {
+  const out = await generateThumbToBuffer(input, cfg);
   if (!out) return false;
   const localPath = storage.localPath ? storage.localPath(relPath) : null;
   if (localPath) {

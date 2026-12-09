@@ -1,0 +1,160 @@
+/* ============================================================
+   404：一张"找不到的照片"
+   纯白底 + 浅蓝强调；玻璃卡片背后放几团很淡的光斑，
+   让折射有东西可弯（底色仍是白的）
+   ============================================================ */
+
+.nf-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(100dvh - var(--header-h) - 40px);
+  padding: 40px var(--space-5) 72px;
+}
+
+.nf-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 468px;
+  margin: 0 auto;
+}
+
+/* ---------- 玻璃卡片 ---------- */
+
+.nf-card {
+  position: relative;
+  padding: 40px 36px 34px;
+  text-align: center;
+  border-radius: var(--radius-3xl);
+  border: 1px solid var(--border);
+  /* 极淡的自上而下冷调，让卡片不是死白；不用背后的模糊色块，白底更干净 */
+  background: var(--surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--accent) 7%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 2%, transparent) 40%,
+    transparent 66%
+  );
+  box-shadow:
+    0 1px 2px rgba(16, 24, 32, 0.04),
+    0 26px 64px -34px rgba(16, 24, 32, 0.34),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  /* 玻璃卡片只能淡入：带 transform 的填充会让折射失效 */
+  animation: fadeIn 420ms var(--ease) backwards;
+}
+[data-theme='dark'] .nf-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 26px 64px -34px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* ---------- 插画：空相框 + 放大镜 ---------- */
+
+.nf-art {
+  display: block;
+  width: 176px;
+  height: 124px;
+  margin: 0 auto 14px;
+  overflow: visible;
+  animation: floatY 5.5s var(--ease-in-out) infinite;
+}
+.nf-frame {
+  fill: rgba(61, 151, 240, 0.06);
+  stroke: color-mix(in srgb, var(--accent) 62%, transparent);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-dasharray: 7 7;
+  /* 虚线慢慢走，像一个还没被填上的位置 */
+  animation: nfMarch 2.6s linear infinite;
+}
+.nf-sun { fill: color-mix(in srgb, var(--accent) 34%, transparent); }
+.nf-hill { fill: color-mix(in srgb, var(--accent) 20%, transparent); }
+.nf-lens-ring {
+  fill: rgba(255, 255, 255, 0.5);
+  stroke: var(--text-soft);
+  stroke-width: 3.2;
+}
+[data-theme='dark'] .nf-lens-ring { fill: rgba(18, 24, 33, 0.55); }
+.nf-lens-q {
+  stroke: var(--text-soft);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nf-lens-dot { fill: var(--text-soft); }
+.nf-lens-handle {
+  stroke: var(--text-soft);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.nf-lens {
+  transform-origin: 136px 96px;
+  animation: nfSearch 4.2s var(--ease-in-out) infinite;
+}
+
+@keyframes nfMarch {
+  to { stroke-dashoffset: -28; }
+}
+@keyframes nfSearch {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  30% { transform: translate(-9px, -5px) rotate(-5deg); }
+  65% { transform: translate(6px, 4px) rotate(4deg); }
+}
+
+/* ---------- 文案 ---------- */
+
+.nf-code {
+  margin: 0;
+  font-size: 68px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.045em;
+  background: linear-gradient(180deg, var(--text) 18%, color-mix(in srgb, var(--accent) 78%, var(--text)) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: fadeUp 520ms var(--ease-out) 60ms both;
+}
+
+.nf-title {
+  margin: 14px 0 8px;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  animation: fadeUp 520ms var(--ease-out) 130ms both;
+}
+
+.nf-text {
+  margin: 0 auto 26px;
+  max-width: 300px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--text-muted);
+  animation: fadeUp 520ms var(--ease-out) 200ms both;
+}
+
+.nf-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  animation: fadeUp 520ms var(--ease-out) 270ms both;
+}
+.nf-actions .btn { min-width: 124px; }
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 560px) {
+  .nf-page { padding: 28px var(--space-4) 56px; }
+  .nf-card { padding: 32px 22px 28px; border-radius: var(--radius-2xl); }
+  .nf-art { width: 148px; height: 104px; }
+  .nf-code { font-size: 56px; }
+  .nf-title { font-size: 19px; }
+  .nf-actions .btn { flex: 1 1 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-art, .nf-frame, .nf-lens { animation: none; }
+}

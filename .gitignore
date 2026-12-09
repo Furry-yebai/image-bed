@@ -6,3 +6,4 @@ config/config.json
 *.log
 *.tmp
 .DS_Store
+.workbuddy/

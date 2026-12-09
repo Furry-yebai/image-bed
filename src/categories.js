@@ -1,69 +1,60 @@
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-
-const DEFAULTS = ['风景', '人物', '生活', '其他'];
-
 class Categories {
-  constructor(filePath) {
-    this.filePath = filePath;
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    this.list = this._load();
-  }
-
-  _load() {
-    try {
-      const data = JSON.parse(fs.readFileSync(this.filePath, 'utf8'));
-      if (Array.isArray(data.categories)) {
-        return data.categories.filter((c) => typeof c === 'string' && c.trim()).map((c) => c.trim());
-      }
-    } catch {}
-    return [...DEFAULTS];
-  }
-
-  _save() {
-    const tmp = this.filePath + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify({ categories: this.list }, null, 2), 'utf8');
-    fs.renameSync(tmp, this.filePath);
+  constructor(db) {
+    this.db = db;
   }
 
   all() {
-    return [...this.list];
+    return this.db
+      .prepare('SELECT name FROM categories ORDER BY position ASC, name ASC')
+      .all()
+      .map((r) => r.name);
   }
 
   has(name) {
-    return this.list.includes((name || '').trim());
+    const key = (name || '').trim();
+    if (!key) return false;
+    return !!this.db.prepare('SELECT 1 AS ok FROM categories WHERE name = ?').get(key);
+  }
+
+  _nextPosition() {
+    const row = this.db.prepare('SELECT COALESCE(MAX(position), -1) AS p FROM categories').get();
+    return (row.p || 0) + 1;
   }
 
   add(name) {
-    name = (name || '').trim();
-    if (!name) return { error: '分类名不能为空' };
-    if (this.list.includes(name)) return { error: '分类已存在' };
-    this.list.push(name);
-    this._save();
+    const key = (name || '').trim();
+    if (!key) return { error: '分类名不能为空' };
+    if (this.has(key)) return { error: '分类已存在' };
+    this.db
+      .prepare('INSERT INTO categories (name, position) VALUES (?, ?)')
+      .run(key, this._nextPosition());
     return { ok: true, categories: this.all() };
   }
 
   rename(oldName, newName) {
-    oldName = (oldName || '').trim();
-    newName = (newName || '').trim();
-    if (!newName) return { error: '分类名不能为空' };
-    if (!this.list.includes(oldName)) return { error: '分类不存在' };
-    if (oldName === newName) return { ok: true, categories: this.all() };
-    if (this.list.includes(newName)) return { error: '分类名已存在' };
-    this.list = this.list.map((c) => (c === oldName ? newName : c));
-    this._save();
+    const from = (oldName || '').trim();
+    const to = (newName || '').trim();
+    if (!to) return { error: '分类名不能为空' };
+    if (!this.has(from)) return { error: '分类不存在' };
+    if (from === to) return { ok: true, categories: this.all() };
+    if (this.has(to)) return { error: '分类名已存在' };
+
+    const row = this.db.prepare('SELECT position FROM categories WHERE name = ?').get(from);
+    const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE categories SET name = ?, position = ? WHERE name = ?').run(to, row.position, from);
+    });
+    tx();
     return { ok: true, categories: this.all() };
   }
 
   remove(name) {
-    name = (name || '').trim();
-    if (!this.list.includes(name)) return { error: '分类不存在' };
-    this.list = this.list.filter((c) => c !== name);
-    this._save();
+    const key = (name || '').trim();
+    if (!this.has(key)) return { error: '分类不存在' };
+    this.db.prepare('DELETE FROM categories WHERE name = ?').run(key);
     return { ok: true, categories: this.all() };
   }
 }
 
-module.exports = (filePath) => new Categories(filePath);
+module.exports = (db) => new Categories(db);

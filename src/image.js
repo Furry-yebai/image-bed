@@ -8,18 +8,29 @@ function isStill(ext) {
   return STILL_EXTS.has((ext || '').toLowerCase());
 }
 
+function bitDepthOf(meta) {
+  const b = meta.bitsPerSample;
+  if (Array.isArray(b)) {
+    const nums = b.filter((n) => typeof n === 'number' && Number.isFinite(n));
+    return nums.length ? Math.max(...nums) : 8;
+  }
+  return typeof b === 'number' && Number.isFinite(b) ? b : 8;
+}
+
 async function metaOf(input) {
   try {
     const m = await sharp(input, { failOn: 'none' }).metadata();
+    const depth = bitDepthOf(m);
     return {
       width: m.width || null,
       height: m.height || null,
       format: m.format || null,
       hasAlpha: !!m.hasAlpha,
-      hdr: (m.bitsPerSample || 8) > 8 || m.format === 'avif' || m.format === 'heif'
+      bitDepth: depth,
+      hdr: depth > 8
     };
   } catch {
-    return { width: null, height: null, format: null, hasAlpha: false, hdr: false };
+    return { width: null, height: null, format: null, hasAlpha: false, bitDepth: 8, hdr: false };
   }
 }
 
@@ -35,16 +46,4 @@ async function generateThumbToBuffer(input, cfg) {
   }
 }
 
-async function generatePreviewToBuffer(input, cfg) {
-  try {
-    return await sharp(input, { failOn: 'none' })
-      .rotate()
-      .resize({ width: cfg.maxWidth || 2560, withoutEnlargement: true })
-      .webp({ quality: cfg.quality || 82 })
-      .toBuffer();
-  } catch {
-    return null;
-  }
-}
-
-module.exports = { isStill, metaOf, generateThumbToBuffer, generatePreviewToBuffer };
+module.exports = { isStill, metaOf, generateThumbToBuffer };

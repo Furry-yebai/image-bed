@@ -1,18 +1,44 @@
+/* ============================================================
+   灯箱：深色遮罩 + 悬浮玻璃控件
+   控制层用半透明深色玻璃，图片保持唯一焦点
+   ============================================================ */
+
 .lb-overlay {
   position: fixed;
   inset: 0;
   z-index: 200;
-  background: var(--overlay);
   display: flex;
   align-items: center;
   justify-content: center;
-  animation: fadeIn 220ms var(--ease) both;
+  background:
+    radial-gradient(900px 600px at 50% 0%, rgba(30, 86, 148, 0.22), transparent 70%),
+    radial-gradient(ellipse 80% 74% at 50% 50%, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.45) 100%),
+    rgba(6, 10, 16, 0.74);
+  -webkit-backdrop-filter: blur(26px) saturate(1.15);
+  backdrop-filter: blur(22px) saturate(1.15);
+  /* 同理：不能 both，否则整层子元素的折射都会失效 */
+  animation: fadeIn 160ms var(--ease) backwards;
 }
-.lb-overlay.closing { animation: lbOverlayOut 200ms var(--ease) forwards; }
-@keyframes lbOverlayOut {
-  from { opacity: 1; transform: scale(1); }
-  to   { opacity: 0; transform: scale(0.97); }
+
+.lb-overlay.closing { animation: lbOut 150ms var(--ease) forwards; }
+@keyframes lbOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
+
+/* 右下角键盘提示 */
+.lb-overlay::after {
+  content: '← → 切换   Esc 关闭';
+  position: absolute;
+  right: var(--space-5);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 18px);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+}
+
+/* ---------- 舞台 ---------- */
 
 .lb-stage {
   position: absolute;
@@ -21,7 +47,7 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 64px 16px 96px;
+  padding: 72px 72px 110px;
   cursor: default;
 }
 .lb-stage.can-pan { cursor: grab; }
@@ -29,159 +55,268 @@
 
 .lb-media-wrap {
   position: relative;
-  animation: lbOpenIn 380ms var(--ease) both;
+  animation: lbMediaIn 240ms var(--ease) both;
+  /* 不能用 filter: drop-shadow —— 祖先有 filter 时 Chrome 把子树栅格化到固定尺寸的
+     中间层，缩放后就是糊的。阴影改成挂在媒体元素自己的 box-shadow 上。 */
 }
-@keyframes lbOpenIn {
-  from {
-    opacity: 0;
-    transform: translate(0, var(--lb-in-y, 30px)) scale(0.92);
-    filter: blur(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-    filter: blur(0);
-  }
+@keyframes lbMediaIn {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
 }
 
-.lb-media-wrap.lb-nav-in {
-  animation: lbNavIn 320ms var(--ease) both;
-}
+.lb-media-wrap.lb-nav-in { animation: lbNavIn 200ms var(--ease) both; }
 @keyframes lbNavIn {
-  from {
-    opacity: 0;
-    transform: translate(var(--lb-in-x, 64px), 0) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
+  from { opacity: 0.5; transform: translateX(var(--lb-in-x, 28px)); }
+  to { opacity: 1; transform: translateX(0); }
 }
 
-.lb-media-wrap.lb-exit {
-  animation: lbNavOut 170ms var(--ease) both;
-}
+.lb-media-wrap.lb-exit { animation: lbNavOut 140ms var(--ease) both; }
 @keyframes lbNavOut {
-  from {
-    opacity: 1;
-    transform: translate(0, 0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translate(var(--lb-out-x, -72px), 0) scale(0.985);
-  }
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(var(--lb-out-x, -28px)); }
 }
 
 .lb-media {
+  display: block;
   max-width: 100%;
-  max-height: calc(100vh - 180px);
-  max-height: calc(100dvh - 180px);
+  max-height: calc(100vh - 190px);
+  max-height: calc(100dvh - 190px);
   object-fit: contain;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
   user-select: none;
   -webkit-user-select: none;
-  transition: transform 100ms var(--ease);
-  will-change: transform;
+  transition: transform 90ms var(--ease);
+  /* 不要 will-change: transform —— Chrome 会按 1 倍栅格化后拉伸，放大就是糊的 */
+}
+.lb-video {
+  background: #000;
+  border-radius: 18px;
 }
 
-.lb-progressive {
-  opacity: 0;
-  transform: scale(0.985);
-  transition: opacity 240ms var(--ease), transform 240ms var(--ease);
-}
-.lb-progressive.loaded { opacity: 1; transform: scale(1); }
+.lb-progressive { opacity: 0; transition: opacity 220ms var(--ease); }
+.lb-progressive.loaded { opacity: 1; }
 
-.lb-play {
+/* ---------- 实况播放条（自绘，不用浏览器控件，缩放拖动不受影响） ---------- */
+
+.lb-live-bar {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 72px;
-  height: 72px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--primary) 88%, transparent);
-  color: var(--on-primary);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 74px);
+  z-index: 11;
   display: flex;
   align-items: center;
+  gap: 10px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 8px 6px 8px;
+  border-radius: var(--pill);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 26, 40, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 36px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  /* 玻璃元素不能带 transform 动画，只淡入 */
+  animation: fadeIn 180ms var(--ease) backwards;
+}
+.lb-live-btn {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  box-shadow: var(--shadow-lg);
-  border: 2px solid color-mix(in srgb, var(--on-primary) 30%, transparent);
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  transition: background-color var(--dur) var(--ease);
 }
-.lb-play .icon { width: 30px; height: 30px; margin-left: 4px; }
-.lb-play:hover { transform: translate(-50%, -50%) scale(1.06); }
+.lb-live-btn:hover { background: rgba(255, 255, 255, 0.3); }
+.lb-live-btn.is-off { background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.7); }
+.lb-live-btn .icon { width: 14px; height: 14px; }
+.lb-live-track {
+  width: 132px;
+  height: 5px;
+  border-radius: var(--pill);
+  background: rgba(255, 255, 255, 0.24);
+  overflow: hidden;
+  cursor: pointer;
+}
+.lb-live-fill {
+  height: 100%;
+  width: 0;
+  border-radius: inherit;
+  background: #fff;
+}
+.lb-live-label {
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.8);
+  white-space: nowrap;
+}
+.lb-live-exit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: var(--pill);
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 550;
+  white-space: nowrap;
+  transition: background-color var(--dur) var(--ease);
+}
+.lb-live-exit:hover { background: rgba(255, 255, 255, 0.34); }
+.lb-live-exit .icon { width: 13px; height: 13px; }
+/* 播放条出现时，"查看原图"按钮让位 */
+.lb-ori[hidden] { display: none; }
 
-.lb-ori {
-  position: absolute;
-  left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 108px);
-  transform: translateX(-50%);
-  background: var(--surface);
-  color: var(--text);
-}
+/* ---------- 控件 ---------- */
 
 .lb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(18, 28, 42, 0.48);
   color: #fff;
-  background: rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  transition: var(--transition);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), 0 8px 22px rgba(0, 0, 0, 0.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+    transform var(--dur-fast) var(--ease), box-shadow var(--dur) var(--ease);
 }
-.lb-btn:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
+.lb-btn:hover {
+  background: rgba(52, 76, 104, 0.62);
+  border-color: rgba(255, 255, 255, 0.38);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+.lb-btn:active { transform: scale(0.95); }
 .lb-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .lb-btn[hidden] { display: none !important; }
-.lb-close:active { transform: scale(0.92); }
-.lb-nav:active { transform: translateY(-50%) scale(0.92); }
-.lb-tool:active { transform: scale(0.92); }
 
 .lb-close { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 16px); right: 16px; z-index: 10; }
-.lb-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 10; }
+.lb-nav { position: absolute; top: 0; bottom: 0; margin: auto; z-index: 10; width: 44px; height: 44px; }
 .lb-prev { left: 16px; }
 .lb-next { right: 16px; }
+.lb-nav:active { transform: scale(0.95); }
+
+/* ---------- 工具栏 ---------- */
 
 .lb-toolbar {
   position: absolute;
+  /* 居中不能用 translateX(-50%)：riseIn 的 both 填充会把 transform 覆盖成
+     translateY(0)，条就整体偏右半个身位。改成左右 0 + 自动外边距居中 */
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
-  left: 50%;
-  transform: translateX(-50%);
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  gap: 4px;
+  padding: 6px 7px;
+  border-radius: var(--pill);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(16, 26, 40, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 18px 44px rgba(0, 0, 0, 0.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.7);
+  backdrop-filter: blur(20px) saturate(1.7);
   max-width: calc(100vw - 32px);
   flex-wrap: wrap;
   justify-content: center;
-  animation: riseIn 320ms var(--ease) both;
+  animation: riseIn 220ms var(--ease) backwards;
 }
-.lb-btn.lb-tool { width: 40px; height: 40px; }
+
+.lb-btn.lb-tool {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--pill);
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.lb-btn.lb-tool:hover {
+  background: rgba(255, 255, 255, 0.16);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+/* 工具栏里的实况开关：点亮表示正在播放 */
+.lb-btn.lb-tool.lb-live.is-on {
+  background: rgba(61, 151, 240, 0.92);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
 .lb-tool a { color: #fff; text-decoration: none; }
 
 .lb-counter {
-  color: #fff;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 0 var(--space-2);
+  padding: 0 10px;
+  margin-left: 2px;
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.78);
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
+
+/* ---------- 标记与载入 ---------- */
 
 .lb-badges {
   position: absolute;
   top: calc(env(safe-area-inset-top, 0px) + 16px);
-  left: 50%;
-  transform: translateX(-50%);
+  left: 16px;
   z-index: 10;
   display: flex;
-  gap: var(--space-2);
-  animation: fadeIn 260ms var(--ease) both;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 90px);
+  /* 只能 backwards：both 会让父元素一直处于"有透明度动画"的状态，
+     Chrome 会把它当成背景根，里面的徽标就采不到照片，折射失效 */
+  animation: fadeIn 200ms var(--ease) backwards;
+}
+
+.lb-badges .badge {
+  font-size: 11px;
+  padding: 4px 10px;
+  background: rgba(18, 28, 42, 0.62);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+  /* 玻璃边：上缘亮线 + 下缘冷调反光，背板再暗也看得出厚度 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(120, 189, 251, 0.28),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+}
+.lb-badges .badge-live,
+.lb-badges .badge-hdr,
+.lb-badges .badge-uhd {
+  background: rgba(18, 28, 42, 0.62);
+  color: #eaf4ff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.lb-ori {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 68px);
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(16, 26, 40, 0.55);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 11px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  -webkit-backdrop-filter: blur(14px) saturate(1.6);
+  backdrop-filter: blur(14px) saturate(1.6);
 }
 
 .lb-loader {
@@ -193,12 +328,16 @@
   z-index: 5;
   pointer-events: none;
 }
+.lb-overlay .spinner { border-color: rgba(255, 255, 255, 0.2); border-top-color: #fff; }
 
-.lb-badges .badge { font-size: 12px; padding: 4px 12px; }
-
-@media (max-width: 640px) {
-  .lb-toolbar { bottom: calc(env(safe-area-inset-bottom, 0px) + 10px); gap: var(--space-1); }
-  .lb-btn.lb-tool { width: 38px; height: 38px; }
-  .lb-counter { font-size: 12px; padding: 0 var(--space-1); }
+@media (max-width: 760px) {
+  .lb-overlay::after { content: none; }
+  .lb-stage { padding: 64px 12px 96px; }
   .lb-nav { display: none; }
+  .lb-toolbar { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); gap: 0; padding: 5px; }
+  .lb-btn.lb-tool { width: 34px; height: 34px; }
+  .lb-ori { bottom: calc(env(safe-area-inset-bottom, 0px) + 62px); }
+  .lb-live-bar { bottom: calc(env(safe-area-inset-bottom, 0px) + 66px); gap: 8px; }
+  .lb-live-track { width: 72px; }
+  .lb-live-label { display: none; }
 }

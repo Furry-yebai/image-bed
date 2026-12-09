@@ -1,5 +1,6 @@
 {
   "port": 3000,
+  "dataDir": "./data",
   "user": {
     "username": "admin",
     "passwordHash": "运行 npm run hashpass 生成 bcrypt 哈希后填入"
@@ -16,21 +17,47 @@
     }
   },
   "upload": {
-    "maxFileSizeMB": 30,
+    "maxFileSizeMB": 50,
     "maxFiles": 100,
     "allowedExtensions": [
-      ".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".heic", ".heif", ".bmp",
-      ".mp4", ".mov", ".m4v"
+      ".jpg",
+      ".jpeg",
+      ".png",
+      ".webp",
+      ".gif",
+      ".avif",
+      ".heic",
+      ".heif",
+      ".bmp",
+      ".mp4",
+      ".mov",
+      ".m4v"
     ],
-    "videoExtensions": [".mp4", ".mov", ".m4v"]
+    "videoExtensions": [
+      ".mp4",
+      ".mov",
+      ".m4v"
+    ]
   },
   "image": {
-    "ultraHdThresholdMB": 20,
-    "previewThresholdMB": 5,
-    "thumb": { "width": 400, "quality": 80 },
-    "preview": { "maxWidth": 2560, "quality": 82 }
+    "ultraHdMinPixels": 33177600,
+    "thumb": {
+      "width": 400,
+      "quality": 80
+    }
   },
   "security": {
-    "loginRateLimit": { "windowMs": 60000, "max": 5 }
+    "loginRateLimit": {
+      "windowMs": 60000,
+      "max": 5,
+      "banMs": 900000
+    },
+    "loginLogSize": 50,
+    "captcha": {
+      "enabled": false,
+      "type": "image",
+      "turnstileSiteKey": "",
+      "turnstileSecret": ""
+    }
   }
 }

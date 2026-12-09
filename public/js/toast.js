@@ -8,6 +8,12 @@
     }
     const el = document.createElement('div');
     el.className = 'toast' + (type === 'error' ? ' error' : '');
+    el.setAttribute('data-glass', '');
+    el.setAttribute('data-glass-scale', '18');
+    el.setAttribute('data-glass-aberration', '9');
+    el.setAttribute('data-glass-bevel', '26');
+    el.setAttribute('data-glass-frost', '3');
+    el.setAttribute('data-glass-tint', '0.6');
     el.textContent = message;
     wrap.appendChild(el);
     setTimeout(() => {

@@ -75,11 +75,6 @@ class LocalStorage {
     }
   }
 
-  async size(relPath) {
-    const stat = await fsp.stat(this._resolve(relPath));
-    return stat.size;
-  }
-
   async delete(relPath) {
     try {
       await fsp.unlink(this._resolve(relPath));
