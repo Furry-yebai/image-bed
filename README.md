@@ -36,7 +36,14 @@ npm install
 npm run hashpass
 ```
 
-把输出的哈希填进 `config/config.json` 的 `user.passwordHash`（先复制 `config/config.example.json` 为 `config/config.json`），同时改掉 `user.username` 和 `session.secret`。启动：
+把输出的哈希填进 `config/config.json` 的 `user.passwordHash`（先复制 `config/config.example.json` 为 `config/config.json`），同时改掉 `user.username` 和 `session.secret`。模板里那两行中文只是提示文字，**必须换成真正的值**，否则服务会在启动时直接报错退出（这时会话密钥等于公开的，任何人都能伪造登录）。`session.secret` 用下面任意一条生成：
+
+```bash
+openssl rand -base64 48
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"
+```
+
+启动：
 
 ```bash
 npm start
@@ -244,11 +251,12 @@ docker compose run --rm -it image-bed node scripts/hashpass.js
 
 把脚本输出的 bcrypt 哈希填进 `config/config.json` 的 `user.passwordHash`，并改这几项：
 
-- `user.username`、`session.secret`（随机长串）
+- `user.username`、`session.secret`（**把模板里的中文提示整段替换掉**，用下面这条生成，宿主机不用装 Node）
+  `docker compose run --rm image-bed node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"`
 - `session.cookieSecure`: `true`（站点上了 HTTPS 之后）
 - `security.trustProxy`: `1`（**1Panel 反代后面必须填**，否则后台看到的来源 IP 全是内网地址，一个人输错密码就可能把整站访客都封掉）
 
-镜像里已经带了 bcryptjs，所以用 `docker compose run` 算哈希，宿主机不用装 Node。
+镜像里已经带了 bcryptjs，所以用 `docker compose run` 算哈希，宿主机不用装 Node。这两项没替换就启动的话，容器会打印「配置还没填完」并退出，日志在 1Panel 容器页能看到具体缺哪项。
 
 ### 3. 启动容器
 
