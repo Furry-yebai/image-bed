@@ -47,7 +47,10 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 72px 72px 110px;
+  /* 上下留白用变量：图片名与徽标占掉顶部通道，图片尺寸跟着让位 */
+  --lb-pad-top: 92px;
+  --lb-pad-bottom: 110px;
+  padding: var(--lb-pad-top) 72px var(--lb-pad-bottom);
   cursor: default;
 }
 .lb-stage.can-pan { cursor: grab; }
@@ -79,8 +82,9 @@
 .lb-media {
   display: block;
   max-width: 100%;
-  max-height: calc(100vh - 190px);
-  max-height: calc(100dvh - 190px);
+  /* 与 .lb-stage 的留白联动，换布局只改一处 */
+  max-height: calc(100vh - var(--lb-pad-top, 92px) - var(--lb-pad-bottom, 110px) - 8px);
+  max-height: calc(100dvh - var(--lb-pad-top, 92px) - var(--lb-pad-bottom, 110px) - 8px);
   object-fit: contain;
   border-radius: 18px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -265,11 +269,47 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* ---------- 图片名 ---------- */
+
+/* 顶部居中，宽度随文字自适应；长名省略，不挤走两侧控件。
+   不能用 transform 居中：会重建 backdrop 根，折射失效 */
+.lb-name {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: min(720px, calc(100vw - 150px));
+  z-index: 10;
+  padding: 9px 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(18, 28, 42, 0.6);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  text-align: center;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+  /* 与徽标同款玻璃边：上缘亮线 + 下缘冷调反光 */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -1px 0 rgba(120, 189, 251, 0.26),
+    0 6px 18px rgba(0, 0, 0, 0.34);
+  animation: fadeIn 200ms var(--ease) backwards;
+}
+
 /* ---------- 标记与载入 ---------- */
 
 .lb-badges {
   position: absolute;
-  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  /* 让位给顶部图片名，两行不重叠 */
+  top: calc(env(safe-area-inset-top, 0px) + 62px);
   left: 16px;
   z-index: 10;
   display: flex;
@@ -348,7 +388,17 @@
 
 @media (max-width: 760px) {
   .lb-overlay::after { content: none; }
-  .lb-stage { padding: 64px 12px 96px; }
+  .lb-name {
+    font-size: 13.5px;
+    padding: 8px 16px;
+    max-width: calc(100vw - 150px);
+  }
+  .lb-badges { top: calc(env(safe-area-inset-top, 0px) + 58px); }
+  .lb-stage {
+    --lb-pad-top: 64px;
+    --lb-pad-bottom: 96px;
+    padding: var(--lb-pad-top) 12px var(--lb-pad-bottom);
+  }
   .lb-nav { display: none; }
   .lb-toolbar { bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); gap: 0; padding: 5px; }
   .lb-btn.lb-tool { width: 34px; height: 34px; }

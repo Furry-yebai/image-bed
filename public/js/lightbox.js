@@ -24,7 +24,7 @@
      徽标与左右切换按钮用同一组参数（bevel 30 / scale 34 / aberration 12 / tint 0.24） */
   const GLASS_BADGE = 'data-glass data-glass-tone="dark" data-glass-bevel="30" data-glass-scale="34" data-glass-aberration="12" data-glass-tint="0.24" data-glass-frost="0"';
 
-  let overlay, stage, metaEl, counterEl, btnClose, btnPrev, btnNext, btnZoomIn, btnZoomOut, btnCopy, btnDownload, btnHdr, btnLive;
+  let overlay, stage, metaEl, nameEl, counterEl, btnClose, btnPrev, btnNext, btnZoomIn, btnZoomOut, btnCopy, btnDownload, btnHdr, btnLive;
 
   function open(list, start) {
     records = list;
@@ -62,6 +62,7 @@
       <button class="lb-btn lb-nav lb-prev" id="lb-prev" aria-label="上一张" data-glass data-glass-tone="dark" data-glass-bevel="30" data-glass-scale="34" data-glass-aberration="12" data-glass-tint="0.24" data-glass-frost="0">${Icon.icon('chevronLeft')}</button>
       <button class="lb-btn lb-nav lb-next" id="lb-next" aria-label="下一张" data-glass data-glass-tone="dark" data-glass-bevel="30" data-glass-scale="34" data-glass-aberration="12" data-glass-tint="0.24" data-glass-frost="0">${Icon.icon('chevronRight')}</button>
       <span class="lb-badges" id="lb-badges"></span>
+      <span class="lb-name" id="lb-name" data-glass data-glass-tone="dark" data-glass-bevel="28" data-glass-scale="40" data-glass-aberration="12" data-glass-tint="0.26" data-glass-frost="0"></span>
       <div class="lb-toolbar" id="lb-toolbar" data-glass data-glass-tone="dark" data-glass-bevel="22" data-glass-scale="24" data-glass-aberration="10" data-glass-tint="0.24" data-glass-frost="0">
         <button class="lb-btn lb-tool lb-live" id="lb-live" aria-label="播放实况照片" title="播放实况照片" aria-pressed="false" style="display:none">${Icon.icon('film', 'sm')}</button>
         <button class="lb-btn lb-tool" id="lb-hdr" aria-label="HDR 原图" title="HDR 原图" style="display:none">${Icon.icon('imageHdr', 'sm')}</button>
@@ -81,6 +82,7 @@
 
     stage = overlay.querySelector('#lb-stage');
     metaEl = overlay.querySelector('#lb-badges');
+    nameEl = overlay.querySelector('#lb-name');
     counterEl = overlay.querySelector('#lb-counter');
     btnClose = overlay.querySelector('#lb-close');
     btnPrev = overlay.querySelector('#lb-prev');
@@ -115,6 +117,14 @@
     stage.addEventListener('mousedown', onMouseDown);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
+  }
+
+  /* 公开 ID 是去掉扩展名的文件名，展示时把后缀补回去（老记录可能没有 ext） */
+  function displayName(item) {
+    const base = item.id || '';
+    const ext = item.ext || '';
+    if (!ext || base.toLowerCase().endsWith(ext.toLowerCase())) return base;
+    return base + ext;
   }
 
   function copyText(text) {
@@ -403,6 +413,11 @@
     else inY = 30;
 
     counterEl.textContent = `${index + 1} / ${records.length}`;
+
+    /* 顶部显示图片名：ID 就是去扩展名的文件名，这里补回后缀 */
+    const name = displayName(item);
+    nameEl.textContent = name;
+    nameEl.title = name;
 
     let badges = '';
     if (item.type === 'live') badges += `<span class="badge badge-live" ${GLASS_BADGE}>${Icon.icon('film', 'sm')}实况照片</span>`;

@@ -1,0 +1,26 @@
+1Panel 的「反向代理」运行的是 OpenResty（host 网络），应用本身跑在 Docker 里，所以最合适的做法是用 Docker 部署，不再用 systemd 在宿主机启动 Node。我已经把镜像和编排文件加进仓库（39cae91），你直接照下面做。
+结论：不需要链接数据库
+index.db 就是 SQLite 单文件，跟 Node 跑在同一个容器里，不存在“连数据库服务器”这回事。1Panel 的 MySQL/PostgreSQL 应用全部不用装。
+1Panel 上的完整步骤
+① 放代码（1Panel 终端，或「主机 → 文件」上传后解压）：
+bashsudo mkdir -p /opt/image-bed && cd /opt/image-bed
+git clone https://github.com/Furry-yebai/image-bed.git .
+
+② 写配置 + 生成密码哈希（镜像里带 bcryptjs，宿主机不用装 Node）：
+bashcp config/config.example.json config/config.json
+docker compose build
+docker compose run --rm -it image-bed node scripts/hashpass.js
+
+把哈希填进 user.passwordHash，同时改 user.username、session.secret。security.trustProxy 必须是 1 —— 这是上一条消息里修的问题：在 1Panel 反代后面不填，后台看到的 IP 全是内网地址，一个人输错密码就把整站访客一起封了。
+③ 起容器：docker compose up -d，日志出现 [image-bed] 已启动: http://localhost:3000 就正常。容器端口只发布到宿主机回环 127.0.0.1:3001，公网碰不到。
+④ 1Panel 建站在「网站 → 创建网站 → 反向代理」：主域名填你的域名，代理地址 http://127.0.0.1:3001；然后「网站 → HTTPS」申请 Let's Encrypt 并开强制 HTTPS。
+⑤ 必须补一行上传限制：进「网站 → 配置文件」，在 server { } 里加 client_max_body_size 64m;（默认值小于 50MB，大图会直接 413）。搞定 HTTPS 后把 session.cookieSecure 改成 true，docker compose restart。
+三个最容易踩的坑
+添加到对话放大下载坑后果做法没挂载 data/ 和 uploads/重建容器后照片和索引全没compose 里已经写好，别删这两行卷trustProxy 还是 false登录日志 IP 全是内网、封禁误伤全站改 1反代没加 client_max_body_size上传大图报 413加 64m
+备份与更新
+
+数据全在 /opt/image-bed/data、/opt/image-bed/uploads。1Panel「计划任务 → 备份目录」定时备份这两个目录即可（SQLite 是 WAL，整个 data 一起备，别只挑 index.db）。
+更新：cd /opt/image-bed && git pull && docker compose up -d --build，卷挂载的数据不受影响。
+日志：1Panel「容器 → image-bed → 日志」。
+
+如果你更习惯纯面板操作，在「容器 → 编排 → 创建编排」里粘 docker-compose.yml 的内容，把 build: . 换成 build: { context: /opt/image-bed }
