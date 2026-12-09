@@ -73,10 +73,153 @@ npm run dev
 | security.loginRateLimit.windowMs | 失败统计窗口 | 60000（1 分钟） |
 | security.loginRateLimit.max | 窗口内允许的失败次数，达到即封禁 | 5 |
 | security.loginRateLimit.banMs | 封禁时长；0 表示永久 | 900000（15 分钟） |
+| security.trustProxy | 反向代理层数；Nginx 后面填 `1`，直连端口保持 `false` | false |
 | security.loginLogSize | 内存里保留多少条登录日志 | 50 |
 | security.captcha.enabled | 登录是否要求人机验证 | false |
 | security.captcha.type | `image`（svg-captcha 生成 + 光栅化扭曲）或 `turnstile` | image |
 | security.captcha.turnstileSiteKey / turnstileSecret | Cloudflare Turnstile 密钥；启用 Turnstile 时必填 | 空 |
+
+## 部署到服务器
+
+**不需要另外装数据库。** 索引、分类、封禁记录都在 `data/index.db` 这一个 SQLite 文件里，图片在 `uploads/`，两者都在项目目录内，所以备份和迁移就是把这两个目录拷走（先停服务，或把 `index.db-wal` 一起带上）。真正的外部依赖只有两样：Node.js 运行时和磁盘空间。
+
+下面以 Ubuntu/Debian + Nginx + systemd 为例，假设域名 `img.example.com`。
+
+### 1. 装运行时
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt install -y nodejs nginx
+sudo npm i -g pm2   # 可选；不想用 systemd 就用 pm2
+```
+
+sharp 自带预编译二进制，常见 x64 / arm64 的 Debian、Ubuntu 直接可用；不要在 Windows 上 `npm ci` 后把 `node_modules` 整包传上去，到服务器上重新装。
+
+### 2. 放代码、装依赖、写配置
+
+```bash
+sudo mkdir -p /srv/image-bed && sudo chown "$USER":"$USER" /srv/image-bed
+git clone https://github.com/Furry-yebai/image-bed.git /srv/image-bed
+cd /srv/image-bed
+npm ci --omit=dev
+
+cp config/config.example.json config/config.json
+npm run hashpass                                     # 输出填进 user.passwordHash
+node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"   # 填进 session.secret
+```
+
+`config/config.json` 里至少要改这几项：
+
+- `user.username`、`user.passwordHash`、`session.secret`
+- `session.cookieSecure`: `true`（走 HTTPS 时必须，否则登录 cookie 发不出去）
+- `security.trustProxy`: `1`（**放在 Nginx 后面必须改**，否则所有请求的来源 IP 都是 `127.0.0.1`：登录日志看不出真实访客，失败封禁还会把整站访客当成同一个人，一个人输错就全员被锁）
+- `storage.options.rootDir` / `dataDir`：想放大盘就指到 `/data` 之类的位置
+
+### 3. 用 systemd 常驻
+
+`/etc/systemd/system/image-bed.service`：
+
+```ini
+[Unit]
+Description=Image Bed
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/image-bed
+ExecStart=/usr/bin/node server.js
+Environment=NODE_ENV=production
+Restart=always
+RestartSec=3
+# 按实际用户改；关键是 data/ 与 uploads/ 要归这个用户所有
+User=www-data
+Group=www-data
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo chown -R www-data:www-data /srv/image-bed/data /srv/image-bed/uploads
+sudo systemctl daemon-reload
+sudo systemctl enable --now image-bed
+sudo systemctl status image-bed
+```
+
+`WorkingDirectory` 不能省：`dataDir`、`storage.options.rootDir`、`public/` 都以进程工作目录为基准。用 pm2 的话等价于 `pm2 start server.js --name image-bed && pm2 save && pm2 startup`。
+
+### 4. Nginx 反代 + HTTPS
+
+`/etc/nginx/sites-available/image-bed`：
+
+```nginx
+server {
+    listen 80;
+    server_name img.example.com;
+
+    # 要大于 upload.maxFileSizeMB，否则大图直接 413
+    client_max_body_size 64m;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;   # 大图 sharp 处理 + 视频上传
+    }
+}
+```
+
+```bash
+sudo ln -s /etc/nginx/sites-available/image-bed /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo apt install -y certbot python3-certbot-nginx
+sudo certbot --nginx -d img.example.com
+```
+
+签发成功后把配置里的 `session.cookieSecure` 改成 `true` 并重启服务。想套 CDN（Cloudflare 等）也可以：静态直链 `/i/...` 自带长缓存，缩略图文件名是随机的，不会命中旧缓存。
+
+### 5. 防火墙与备份
+
+```bash
+sudo ufw allow OpenSSH && sudo ufw allow 'Nginx Full' && sudo ufw enable
+```
+
+3000 端口不要对外开，只让 Nginx 走本机回环。备份（SQLite 是 WAL 模式，别只拷 `index.db`）：
+
+```bash
+# 推荐：用 sqlite3 的一致性备份，服务照常运行
+sudo apt install -y sqlite3
+sqlite3 /srv/image-bed/data/index.db ".backup '/backup/index-$(date +%F).db'"
+# 图片目录直接同步
+rsync -a /srv/image-bed/uploads/ /backup/uploads/
+```
+
+重启机器、换服务器时，把 `data/`、`uploads/`、`config/config.json` 三样带过去就能接着跑。
+
+### 6. 更新版本
+
+```bash
+cd /srv/image-bed
+git pull
+npm ci --omit=dev
+sudo systemctl restart image-bed     # pm2 用 pm2 reload image-bed
+```
+
+前端静态资源带 `?v=` 版本号，更新后浏览器不会用旧脚本。
+
+### 常见问题
+
+| 现象 | 原因 |
+|------|------|
+| 上传大图报 413 | Nginx 的 `client_max_body_size` 太小 |
+| 登录成功但刷新就掉登录 | `cookieSecure: true` 但站点还在 HTTP |
+| 后台登录日志全是 `127.0.0.1`、一个人输错全员被封 | `security.trustProxy` 没设成 `1` |
+| 后台 / 直链 404 | systemd 的 `WorkingDirectory` 不对，`data/`、`uploads/` 指错地方 |
+| sharp 报 `Could not load the "sharp" module` | 在别的平台装过 `node_modules`，删掉重新 `npm ci` |
+| 想换端口 | 改 `config.json` 的 `port` 或环境变量 `PORT`，同时改 Nginx `proxy_pass` |
 
 ## 标记规则
 

@@ -47,6 +47,7 @@
     }
   },
   "security": {
+    "trustProxy": false,
     "loginRateLimit": {
       "windowMs": 60000,
       "max": 5,

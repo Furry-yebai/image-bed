@@ -589,3 +589,30 @@ test('登录防护：可配置阈值，超限封禁、列表与解除', async (t
   assert.ok(cleared.data.removed >= 1);
   assert.equal((await request(ctx.port, '/api/admin/security', { cookie })).data.rateLimit.bans.length, 0);
 });
+
+test('反代后按 X-Forwarded-For 记录真实 IP', async (t) => {
+  const { config, dir } = makeConfig({
+    security: {
+      trustProxy: 1,
+      loginRateLimit: { windowMs: 60000, max: 5, banMs: 60000 },
+      captcha: { enabled: false, type: 'image' }
+    }
+  });
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const r = await request(ctx.port, '/api/auth/login', {
+    method: 'POST',
+    json: { username: 'admin', password: PASSWORD },
+    headers: { 'X-Forwarded-For': '203.0.113.9' }
+  });
+  assert.equal(r.status, 200);
+  const cookie = r.cookies[0].split(';')[0];
+
+  const sec = await request(ctx.port, '/api/admin/security', { cookie });
+  assert.equal(sec.data.rateLimit.logs[0].ip, '203.0.113.9', '日志里应是真实访客 IP');
+  assert.equal(sec.data.rateLimit.logs[0].ok, true);
+});

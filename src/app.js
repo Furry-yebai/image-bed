@@ -142,6 +142,13 @@ function createApp(config, options = {}) {
   const app = express();
   app.disable('x-powered-by');
 
+  /* 放在 Nginx/Caddy 后面时必须打开：否则 req.ip 全是 127.0.0.1，
+     登录日志与 IP 封禁会把所有访客当成同一个来源。默认不信任，防止伪造请求头。 */
+  const trustProxy = config.security && config.security.trustProxy;
+  if (trustProxy !== undefined && trustProxy !== null && trustProxy !== false) {
+    app.set('trust proxy', trustProxy);
+  }
+
   const rootDir = process.cwd();
   const dataDir = config.dataDir
     ? path.resolve(rootDir, config.dataDir)

@@ -54,6 +54,7 @@ async function stopServer(ctx) {
 
 async function request(port, pathname, opts = {}) {
   const headers = {};
+  if (opts.headers) Object.assign(headers, opts.headers);
   if (opts.cookie) headers.Cookie = opts.cookie;
   let body;
   if (opts.json !== undefined) {
