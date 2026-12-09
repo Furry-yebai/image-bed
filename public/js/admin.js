@@ -1074,23 +1074,56 @@
     sel.value = cats.includes(keep) ? keep : '';
   }
 
+  /* 同时上传的组数；后台设置里改，这里只做缓存 */
+  let uploadConcurrency = 2;
+
   function initUpload() {
     fillUploadCats();
+
+    const doneBox = $('adm-upload-done');
+    if (doneBox) doneBox.hidden = true;
+
     Uploader.mount({
       dropzone: $('adm-dropzone'),
       input: $('adm-file-input'),
       queue: $('adm-queue'),
       categorySelect: $('adm-category'),
+      getConcurrency: () => uploadConcurrency,
       onDone: (records) => {
         records.forEach((r) => fresh.add(r.id));
+        Toast.show(`已上传 ${records.length} 张，新照片已在图片管理里标出`);
+        if (doneBox) {
+          doneBox.hidden = false;
+          doneBox.querySelector('.upload-done-text').textContent =
+            `已上传 ${records.length} 张 · 可以直接复制链接，或去图片管理继续整理`;
+        }
+      }
+    });
+
+    const gotoBtn = $('adm-upload-goto');
+    if (gotoBtn) {
+      gotoBtn.addEventListener('click', () => {
         state.category = '';
         state.type = '';
         state.q = '';
         if (qInput) qInput.value = '';
         gotoPhotos({});
-        Toast.show('已上传，新照片已在图片管理里标出');
-      }
-    });
+      });
+    }
+
+    /* 上传页可能先于安全页打开，这里先取一次并发设置 */
+    API.request('/api/admin/security')
+      .then((info) => { uploadConcurrency = Number(info.upload.concurrency) || 2; })
+      .catch(() => {});
+  }
+
+  function renderUploadConfig(upload) {
+    const sel = $('up-concurrency');
+    if (!sel || !upload) return;
+    uploadConcurrency = Number(upload.concurrency) || 2;
+    const opts = upload.concurrencyOptions || [1, 2, 3, 4];
+    sel.innerHTML = opts.map((n) => `<option value="${n}">${n} 组</option>`).join('');
+    sel.value = String(uploadConcurrency);
   }
 
   /* ---------- 排序 / 视图切换 ---------- */
@@ -1420,6 +1453,7 @@
 
       renderSession(info);
       renderCaptcha(info);
+      renderUploadConfig(info.upload);
 
       renderGuard(info.rateLimit);
       renderNet(info.network);
@@ -1701,6 +1735,24 @@
         Toast.error(err.message);
       } finally {
         e.target.disabled = false;
+      }
+    });
+    $('up-save').addEventListener('click', async () => {
+      const n = Number($('up-concurrency').value);
+      const btn = $('up-save');
+      btn.disabled = true;
+      try {
+        const res = await API.request('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ uploadConcurrency: n })
+        });
+        uploadConcurrency = n;
+        saveHint(res, `同时上传已设为 ${n} 组`);
+        await loadSecurity();
+      } catch (err) {
+        Toast.error(err.message);
+      } finally {
+        btn.disabled = false;
       }
     });
     $('cap-save').addEventListener('click', saveCaptcha);

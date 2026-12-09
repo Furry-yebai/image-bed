@@ -1085,6 +1085,23 @@
   animation: fadeUp 260ms var(--ease-out) backwards;
 }
 .queue-tools[hidden] { display: none; }
+
+/* 上传完成后的结果条：不跳页，给一个明确的下一步 */
+.upload-done {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
+  border-radius: var(--radius-lg);
+  background: var(--accent-soft);
+  animation: fadeUp 260ms var(--ease-out) backwards;
+}
+.upload-done[hidden] { display: none; }
+.upload-done-text { font-size: 13px; color: var(--accent-strong); text-wrap: pretty; }
 .queue-tools-text { flex: 1; font-size: 13px; color: var(--text-soft); }
 .queue-tools .btn[hidden] { display: none; }
 
@@ -1394,6 +1411,12 @@
   gap: 12px;
 }
 .sec-field-inline .select { height: 36px; min-width: 132px; }
+.sec-field-inline-gap {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.sec-field-title { font-size: 13px; color: var(--text-soft); }
 
 .sec-actions {
   display: flex;

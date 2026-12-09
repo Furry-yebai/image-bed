@@ -5,11 +5,13 @@ const multer = require('multer');
 const os = require('os');
 const path = require('path');
 const { processUploadedFile, groupByBaseName, buildRecord, generateDerivatives } = require('../upload');
-const { slugFromName } = require('../util');
+const { slugFromName, decodeOriginalName } = require('../util');
 const { COOKIE_NAME } = require('../auth');
 
 /** 会话有效期可选档位（天） */
 const SESSION_DAY_OPTIONS = [1, 3, 7, 14, 30, 90, 365];
+/** 同时上传的组数 */
+const UPLOAD_CONCURRENCY_OPTIONS = [1, 2, 3, 4];
 
 /** 登录防护的可选档位：统计时长 / 允许失败次数 / 封禁时长（0 = 永久） */
 const RATE_LIMIT_OPTIONS = {
@@ -81,6 +83,11 @@ function serveFile(storage, relPath, req, res) {
 module.exports = { createApiRouter, createFileRouter };
 
 function createApiRouter({ config, storage, gallery, auth, categories, geo, persist }) {
+  function uploadConcurrency() {
+    const n = Number(config.upload && config.upload.concurrency);
+    return UPLOAD_CONCURRENCY_OPTIONS.includes(n) ? n : 2;
+  }
+
   const router = express.Router();
   const shape = publicShape;
 
@@ -344,6 +351,8 @@ function createApiRouter({ config, storage, gallery, auth, categories, geo, pers
       upload: {
         maxFileSizeMB: config.upload.maxFileSizeMB,
         maxFiles: config.upload.maxFiles,
+        concurrency: uploadConcurrency(),
+        concurrencyOptions: UPLOAD_CONCURRENCY_OPTIONS,
         allowedExtensions: config.upload.allowedExtensions
       },
       storage: { type: config.storage.type },
@@ -418,6 +427,15 @@ function createApiRouter({ config, storage, gallery, auth, categories, geo, pers
       config.security = config.security || {};
       config.security.loginRateLimit = next;
       changed.push('rateLimit');
+    }
+
+    if (body.uploadConcurrency !== undefined) {
+      const n = Number(body.uploadConcurrency);
+      if (!UPLOAD_CONCURRENCY_OPTIONS.includes(n)) {
+        return res.status(400).json({ error: '同时上传数只支持 1~4' });
+      }
+      config.upload.concurrency = n;
+      changed.push('upload');
     }
 
     if (body.geoLookup && typeof body.geoLookup === 'object') {
@@ -523,12 +541,12 @@ function createApiRouter({ config, storage, gallery, auth, categories, geo, pers
         try {
           record = await buildRecord(config, storage, group);
         } catch (e) {
-          errors.push({ name: group[0].originalname, error: `处理失败: ${e.message}` });
+          errors.push({ name: decodeOriginalName(group[0].originalname), error: `处理失败: ${e.message}` });
           for (const f of group) await storage.delete(f.path).catch(() => {});
           continue;
         }
         if (!record) {
-          errors.push({ name: group[0].originalname, error: '无法识别为图片或实况照片' });
+          errors.push({ name: decodeOriginalName(group[0].originalname), error: '无法识别为图片或实况照片' });
           for (const f of group) await storage.delete(f.path).catch(() => {});
           continue;
         }
@@ -554,7 +572,7 @@ function createApiRouter({ config, storage, gallery, auth, categories, geo, pers
       res.status(201).json({
         created: created.map((rec, i) => ({
           ...shape(rec),
-          fileNames: createdGroups[i].map((f) => f.originalname)
+          fileNames: createdGroups[i].map((f) => decodeOriginalName(f.originalname))
         })),
         errors
       });

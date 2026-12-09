@@ -7,24 +7,24 @@
   <meta name="theme-color" content="#0d0e11" media="(prefers-color-scheme: dark)">
   <meta name="description" content="图床后台：概览、图片管理、分类管理与上传">
   <title>后台 · 夜白的图床</title>
-  <link rel="stylesheet" href="/css/tokens.css?v=49">
-  <link rel="stylesheet" href="/css/layout.css?v=49">
-  <link rel="stylesheet" href="/css/gallery.css?v=49">
-  <link rel="stylesheet" href="/css/lightbox.css?v=49">
-  <link rel="stylesheet" href="/css/auth.css?v=49">
-  <link rel="stylesheet" href="/css/admin.css?v=49">
+  <link rel="stylesheet" href="/css/tokens.css?v=50">
+  <link rel="stylesheet" href="/css/layout.css?v=50">
+  <link rel="stylesheet" href="/css/gallery.css?v=50">
+  <link rel="stylesheet" href="/css/lightbox.css?v=50">
+  <link rel="stylesheet" href="/css/auth.css?v=50">
+  <link rel="stylesheet" href="/css/admin.css?v=50">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318181B' stroke-width='2'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Ccircle cx='8.5' cy='8.5' r='1.5'/%3E%3Cpolyline points='21 15 16 10 5 21'/%3E%3C/svg%3E">
-  <script src="/js/icons.js?v=49" defer></script>
-  <script src="/js/theme.js?v=49" defer></script>
-  <script src="/js/api.js?v=49" defer></script>
-  <script src="/js/auth-state.js?v=49" defer></script>
-  <script src="/js/toast.js?v=49" defer></script>
-  <script src="/js/glass.js?v=49" defer></script>
-  <script src="/js/header.js?v=49" defer></script>
-  <script src="/js/modal.js?v=49" defer></script>
-  <script src="/js/lightbox.js?v=49" defer></script>
-  <script src="/js/uploader.js?v=49" defer></script>
-  <script src="/js/admin.js?v=49" defer></script>
+  <script src="/js/icons.js?v=50" defer></script>
+  <script src="/js/theme.js?v=50" defer></script>
+  <script src="/js/api.js?v=50" defer></script>
+  <script src="/js/auth-state.js?v=50" defer></script>
+  <script src="/js/toast.js?v=50" defer></script>
+  <script src="/js/glass.js?v=50" defer></script>
+  <script src="/js/header.js?v=50" defer></script>
+  <script src="/js/modal.js?v=50" defer></script>
+  <script src="/js/lightbox.js?v=50" defer></script>
+  <script src="/js/uploader.js?v=50" defer></script>
+  <script src="/js/admin.js?v=50" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到主要内容</a>
@@ -158,7 +158,7 @@
         <header class="adm-head">
           <div>
             <h1>上传</h1>
-            <p class="adm-sub">单文件最大 50MB · 同名 JPG + MP4 自动合并为实况照片 · 失败可重试</p>
+            <p class="adm-sub">单文件最大 50MB · 同名 JPG + MP4 自动合并为实况照片 · 拖入后点「开始上传」</p>
           </div>
         </header>
 
@@ -178,6 +178,11 @@
         <input class="hidden-input" type="file" id="adm-file-input" multiple accept=".jpg,.jpeg,.png,.webp,.gif,.avif,.heic,.heif,.bmp,.mp4,.mov,.m4v">
 
         <div class="queue" id="adm-queue" aria-live="polite"></div>
+
+        <div class="upload-done" id="adm-upload-done" hidden>
+          <span class="upload-done-text"></span>
+          <button class="btn btn-ghost btn-sm" id="adm-upload-goto" type="button">去图片管理</button>
+        </div>
       </section>
 
       <!-- ============ 安全管理 ============ -->
@@ -266,6 +271,14 @@
           <section class="sec-card">
             <h2>上传限制</h2>
             <dl class="sec-list" id="sec-upload"></dl>
+            <div class="sec-field-inline sec-field-inline-gap">
+              <span class="sec-field-title">同时上传</span>
+              <select class="select" id="up-concurrency" aria-label="同时上传的文件组数"></select>
+            </div>
+            <div class="sec-actions">
+              <button class="btn btn-primary btn-sm" id="up-save" type="button">保存上传设置</button>
+            </div>
+            <p class="sec-note">同时上传的是「文件组」：同名 JPG + MP4 算一组，不会被拆开。</p>
           </section>
 
           <section class="sec-card sec-card-wide">

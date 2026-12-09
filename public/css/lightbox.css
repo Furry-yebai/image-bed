@@ -323,11 +323,27 @@
   position: absolute;
   inset: 0;
   display: none;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 14px;
   z-index: 5;
   pointer-events: none;
 }
+/* 大图迟迟没下来时补一句解释，免得看起来像卡死 */
+.lb-loader-note {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(18, 20, 24, 0.55);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 12.5px;
+  letter-spacing: 0.01em;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  animation: fadeUp 240ms var(--ease-out) backwards;
+}
+.lb-loader-note[hidden] { display: none; }
 .lb-overlay .spinner { border-color: rgba(255, 255, 255, 0.2); border-top-color: #fff; }
 
 @media (max-width: 760px) {

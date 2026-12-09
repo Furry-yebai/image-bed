@@ -72,7 +72,10 @@
         <span class="lb-counter" id="lb-counter"></span>
       </div>
       <div class="lb-stage" id="lb-stage"></div>
-      <div class="lb-loader" id="lb-loader">${'<div class="spinner"></div>'}</div>
+      <div class="lb-loader" id="lb-loader">
+        <div class="spinner"></div>
+        <p class="lb-loader-note" hidden>图片较大，加载可能较久…</p>
+      </div>
     `;
     document.body.appendChild(overlay);
 
@@ -471,13 +474,30 @@
     applyTransform();
   }
 
+  let slowTimer = null;
+
   function showLoader() {
     const l = overlay.querySelector('#lb-loader');
-    if (l) l.style.display = 'flex';
+    if (!l) return;
+    const note = l.querySelector('.lb-loader-note');
+    if (note) note.hidden = true;
+    l.style.display = 'flex';
+
+    /* 5 秒还没加载完就说明一句，超过再久用户也知道不是卡死 */
+    clearTimeout(slowTimer);
+    slowTimer = setTimeout(() => {
+      if (!overlay || !l.isConnected || l.style.display === 'none') return;
+      if (note) note.hidden = false;
+    }, 5000);
   }
+
   function hideLoader() {
+    clearTimeout(slowTimer);
     const l = overlay.querySelector('#lb-loader');
-    if (l) l.style.display = 'none';
+    if (!l) return;
+    const note = l.querySelector('.lb-loader-note');
+    if (note) note.hidden = true;
+    l.style.display = 'none';
   }
 
   function onKey(e) {

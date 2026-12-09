@@ -651,3 +651,51 @@ test('安全设置：地区识别开关可保存与校验', async (t) => {
   });
   assert.equal(bad.status, 400);
 });
+
+test('上传结果返回解码后的中文文件名，不误报失败', async (t) => {
+  const { config, dir } = makeConfig();
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const cookie = (await login(ctx.port)).cookie;
+  const r = await request(ctx.port, '/api/upload', {
+    method: 'POST',
+    cookie,
+    form: form([{ name: '海边日落.jpg', data: await makeJpeg(), type: 'image/jpeg' }])
+  });
+
+  assert.equal(r.status, 201);
+  assert.equal(r.data.created.length, 1);
+  assert.equal(r.data.created[0].fileNames[0], '海边日落.jpg', '文件名应与浏览器发送的一致');
+  assert.deepEqual(r.data.errors, [], '不应产生错误项');
+});
+
+test('上传并发数可配置且被校验', async (t) => {
+  const { config, dir } = makeConfig();
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const cookie = (await login(ctx.port)).cookie;
+  const info = await request(ctx.port, '/api/admin/security', { cookie });
+  assert.equal(info.data.upload.concurrency, 2, '默认 2 组');
+
+  const ok = await request(ctx.port, '/api/admin/settings', {
+    method: 'POST', cookie, json: { uploadConcurrency: 3 }
+  });
+  assert.equal(ok.status, 200);
+  assert.ok(ok.data.changed.includes('upload'));
+
+  const after = await request(ctx.port, '/api/admin/security', { cookie });
+  assert.equal(after.data.upload.concurrency, 3);
+
+  const bad = await request(ctx.port, '/api/admin/settings', {
+    method: 'POST', cookie, json: { uploadConcurrency: 9 }
+  });
+  assert.equal(bad.status, 400);
+});

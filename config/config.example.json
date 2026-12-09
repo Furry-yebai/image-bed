@@ -19,6 +19,7 @@
   "upload": {
     "maxFileSizeMB": 50,
     "maxFiles": 100,
+    "concurrency": 2,
     "allowedExtensions": [
       ".jpg",
       ".jpeg",

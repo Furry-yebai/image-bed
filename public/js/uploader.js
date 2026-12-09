@@ -1,8 +1,9 @@
 /* ============================================================
-   上传队列（上传页与后台共用）
-   - 按"同名一组"分块上传，保证 JPG + MP4 能被合并成实况照片
-   - 每个文件独立显示进度；失败的可以单独重试，也可以整批重试
-   - 完成后回调 onDone(records)，后台据此高亮新图
+   上传队列（后台共用）
+   - 拖入 / 选择后只入队，必须点「开始上传」才发请求
+   - 同时上传的组数可配（1~4，后台设置）
+   - 同名一组一起上传，保证 JPG + MP4 能合并成实况照片
+   - 成功的项只留「复制链接」，失败才出「重试」
    ============================================================ */
 
 (function () {
@@ -51,35 +52,55 @@
    * @param {HTMLInputElement} opts.input
    * @param {HTMLElement} opts.queue
    * @param {HTMLSelectElement} [opts.categorySelect]
+   * @param {() => number} [opts.getConcurrency] 同时上传的组数
    * @param {(records: object[]) => void} [opts.onDone]
    */
   function mount(opts) {
-    const { dropzone, input, queue, categorySelect, onDone } = opts;
+    const { dropzone, input, queue, categorySelect, getConcurrency, onDone } = opts;
     const items = [];
-    let running = false;
+    const reported = new Set();
+    let active = 0;
+    let started = false;
 
-    /* 队列上方的工具条：有失败项时才出现 */
+    /* 工具条：入队后出现，开始按钮是唯一的发送入口 */
     const tools = document.createElement('div');
     tools.className = 'queue-tools';
     tools.hidden = true;
     tools.innerHTML = `
       <span class="queue-tools-text"></span>
+      <button class="btn btn-primary btn-sm" data-act="start" type="button">开始上传</button>
       <button class="btn btn-ghost btn-sm" data-act="retry" type="button">${Icon.icon('refresh', 'sm')} 重试失败项</button>
       <button class="btn btn-ghost btn-sm" data-act="clear" type="button">清空已完成</button>
     `;
     if (queue.parentNode) queue.parentNode.insertBefore(tools, queue);
+    tools.querySelector('[data-act="start"]').addEventListener('click', () => start());
     tools.querySelector('[data-act="retry"]').addEventListener('click', retryFailed);
     tools.querySelector('[data-act="clear"]').addEventListener('click', clearDone);
 
+    const countOf = (state) => items.filter((it) => it.state === state).length;
+
     function syncTools() {
-      const failed = items.filter((it) => it.state === 'error').length;
-      const finished = items.filter((it) => it.state === 'done').length;
-      tools.hidden = !items.length || (!failed && !finished);
-      tools.querySelector('.queue-tools-text').textContent = failed
-        ? `${failed} 个文件上传失败`
-        : `已完成 ${finished} 个文件`;
+      const pending = countOf('pending');
+      const uploading = countOf('uploading');
+      const failed = countOf('error');
+      const done = countOf('done');
+
+      tools.hidden = !items.length;
+      if (!items.length) return;
+
+      const bits = [];
+      if (uploading) bits.push(`上传中 ${uploading}`);
+      if (pending) bits.push(`待上传 ${pending}`);
+      if (done) bits.push(`已完成 ${done}`);
+      if (failed) bits.push(`失败 ${failed}`);
+      tools.querySelector('.queue-tools-text').textContent = bits.join(' · ');
+
+      const startBtn = tools.querySelector('[data-act="start"]');
+      startBtn.hidden = pending === 0;
+      startBtn.disabled = pending === 0;
+      startBtn.textContent = pending ? `开始上传（${pending}）` : '开始上传';
       tools.querySelector('[data-act="retry"]').hidden = !failed;
-      tools.querySelector('[data-act="clear"]').hidden = !finished;
+      tools.querySelector('[data-act="clear"]').hidden = !done;
     }
 
     function addItem(file) {
@@ -142,33 +163,32 @@
       retry.type = 'button';
       retry.className = 'btn btn-ghost btn-sm';
       retry.innerHTML = Icon.icon('refresh', 'sm') + ' 重试';
-      retry.addEventListener('click', () => { retryOne(it); });
+      retry.addEventListener('click', () => retryOne(it));
       actions.appendChild(retry);
       syncTools();
     }
 
-    function retryOne(it) {
-      if (it.state !== 'error') return;
+    function toPending(it) {
       it.state = 'pending';
       it.el.classList.remove('error');
       it.el.querySelector('.progress-bar').style.width = '0%';
+      it.el.querySelector('.queue-actions').textContent = '';
       setStatus(it, '等待上传');
+    }
+
+    function retryOne(it) {
+      if (it.state !== 'error') return;
+      toPending(it);
       syncTools();
       start();
     }
 
     function retryFailed() {
-      let any = false;
-      items.forEach((it) => {
-        if (it.state !== 'error') return;
-        it.state = 'pending';
-        it.el.classList.remove('error');
-        it.el.querySelector('.progress-bar').style.width = '0%';
-        setStatus(it, '等待上传');
-        any = true;
-      });
+      const failed = items.filter((it) => it.state === 'error');
+      if (!failed.length) return;
+      failed.forEach(toPending);
       syncTools();
-      if (any) start();
+      start();
     }
 
     function clearDone() {
@@ -180,8 +200,8 @@
       syncTools();
     }
 
-    /* 把待上传的条目按"同名一组"分块 */
-    function buildChunks() {
+    /** 按"同名一组"把待上传项分组，组不拆开，避免实况照片被拆到两个请求里 */
+    function pendingGroups() {
       const pending = items.filter((it) => it.state === 'pending');
       const byBase = new Map();
       pending.forEach((it) => {
@@ -190,101 +210,130 @@
         byBase.get(base).push(it);
       });
 
-      const chunks = [];
-      let cur = [];
+      const groups = [];
       for (const group of byBase.values()) {
-        if (cur.length && cur.length + group.length > CHUNK) {
-          chunks.push(cur);
-          cur = [];
-        }
-        cur.push(...group);
+        for (let i = 0; i < group.length; i += CHUNK) groups.push(group.slice(i, i + CHUNK));
       }
-      if (cur.length) chunks.push(cur);
-      return chunks;
+      return groups;
     }
 
-    function start() {
-      if (running) return;
-      const chunks = buildChunks();
-      if (!chunks.length) return;
-      running = true;
+    function limit() {
+      const n = Number(typeof getConcurrency === 'function' ? getConcurrency() : 2);
+      return Number.isFinite(n) && n >= 1 ? Math.min(4, Math.round(n)) : 2;
+    }
 
-      const created = [];
-      let ci = 0;
-
-      const finish = () => {
-        running = false;
-        syncTools();
-        if (created.length) {
-          Toast.show(`上传完成，共 ${created.length} 组文件`);
-          if (onDone) onDone(created);
-        }
-      };
-
-      const next = () => {
-        if (ci >= chunks.length) { finish(); return; }
-        const chunk = chunks[ci++];
-        chunk.forEach(markUploading);
-
+    function runGroup(group) {
+      group.forEach(markUploading);
+      return new Promise((resolve) => {
         const form = new FormData();
-        chunk.forEach((it) => form.append('files', it.file));
+        group.forEach((it) => form.append('files', it.file));
         if (categorySelect && categorySelect.value) form.append('category', categorySelect.value);
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', '/api/upload');
+
         xhr.onload = () => {
           let data = null;
           try { data = JSON.parse(xhr.responseText); } catch {}
 
           if (xhr.status >= 400) {
             const msg = (data && data.error) || `上传失败 (${xhr.status})`;
-            chunk.forEach((it) => markError(it, msg));
-            Toast.error(msg);
-            next();
+            group.forEach((it) => markError(it, msg));
+            resolve();
             return;
           }
 
           const recs = (data && Array.isArray(data.created)) ? data.created : [];
           const errs = (data && Array.isArray(data.errors)) ? data.errors : [];
           const handled = new Set();
+          const createdNow = [];
 
           recs.forEach((c) => {
             const names = Array.isArray(c.fileNames) ? c.fileNames : [];
             const rec = { ...c, name: names.find((n) => STILL_RE.test(n)) || names[0] || '' };
-            created.push(rec);
+            createdNow.push(rec);
             names.forEach((fn) => {
-              const it = chunk.find((x) => x.file.name === fn && !handled.has(x));
+              const it = group.find((x) => x.file.name === fn && !handled.has(x));
               if (it) { handled.add(it); markDone(it, rec); }
             });
           });
 
           errs.forEach((e) => {
-            const it = chunk.find((x) => x.file.name === e.name && !handled.has(x));
+            const it = group.find((x) => x.file.name === e.name && !handled.has(x));
             if (it) { handled.add(it); markError(it, e.error || '处理失败'); }
           });
 
-          chunk.forEach((it) => { if (!handled.has(it)) markError(it, '未返回结果'); });
+          /* 服务端没点名的：只要能对上已创建的记录就按顺序补配，
+             不要因为名字编码差异把上传成功的项误判成失败 */
+          const rest = group.filter((it) => !handled.has(it));
+          if (rest.length && createdNow.length) {
+            rest.forEach((it, i) => markDone(it, createdNow[Math.min(i, createdNow.length - 1)]));
+          } else {
+            rest.forEach((it) => markError(it, '未返回结果'));
+          }
+
           if (errs.length) Toast.error(`部分文件上传失败：${errs.slice(0, 2).map((e) => e.name).join('、')}`);
-          next();
+          resolve();
         };
+
         xhr.onerror = () => {
-          chunk.forEach((it) => markError(it, '网络错误'));
-          Toast.error('网络错误，上传失败');
-          next();
+          group.forEach((it) => markError(it, '网络错误'));
+          resolve();
         };
+
         xhr.upload.onprogress = (e) => {
           if (!e.lengthComputable) return;
           const pct = Math.round((e.loaded / e.total) * 100);
-          chunk.forEach((it) => {
+          group.forEach((it) => {
             if (it.state !== 'uploading') return;
             it.el.querySelector('.progress-bar').style.width = pct + '%';
             setStatus(it, `上传中 ${pct}%`);
           });
         };
-        xhr.send(form);
-      };
 
-      next();
+        xhr.send(form);
+      });
+    }
+
+    function finishBatch() {
+      if (!started) return;
+      started = false;
+      syncTools();
+
+      const fresh = items
+        .filter((it) => it.state === 'done' && it.rec && !reported.has(it.rec.id))
+        .map((it) => it.rec);
+      const unique = [];
+      const seen = new Set();
+      fresh.forEach((r) => {
+        if (seen.has(r.id)) return;
+        seen.add(r.id);
+        reported.add(r.id);
+        unique.push(r);
+      });
+
+      if (unique.length && onDone) onDone(unique);
+    }
+
+    /** 并发调度：空闲槽就取下一组，直到没有待上传项 */
+    function pump() {
+      if (!started) return;
+      while (active < limit()) {
+        const group = pendingGroups()[0];
+        if (!group) break;
+        active += 1;
+        runGroup(group).finally(() => {
+          active -= 1;
+          pump();
+        });
+      }
+      if (active === 0 && !items.some((it) => it.state === 'pending')) finishBatch();
+    }
+
+    function start() {
+      if (!items.some((it) => it.state === 'pending')) return;
+      started = true;
+      pump();
     }
 
     function addFiles(fileList) {
@@ -298,7 +347,7 @@
       if (!valid.length) return;
       valid.forEach(addItem);
       syncTools();
-      start();
+      /* 不自动上传：等用户点「开始上传」 */
     }
 
     input.addEventListener('change', () => {
@@ -324,7 +373,7 @@
       });
     }
 
-    return { addFiles, retryFailed, clearDone, items };
+    return { addFiles, start, retryFailed, clearDone, items, syncTools };
   }
 
   window.Uploader = { mount, MAX_MB, ALLOWED };
