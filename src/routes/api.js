@@ -283,7 +283,20 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
   router.get('/admin/security', auth.requireAuth.bind(auth), (req, res) => {
     const cfg = (config.security && config.security.captcha) || {};
     const captchaView = require('../captcha').publicConfig(config);
+
+    /* 给后台一个"反代到应用这一段到底看到了什么"的快照，方便定位 IP 不对的问题 */
+    const trust = req.app.get('trust proxy');
+    const network = {
+      ip: req.ip || '',
+      socketIp: (req.socket && (req.socket.remoteAddress || '')) || '',
+      forwardedFor: String(req.headers['x-forwarded-for'] || ''),
+      realIp: String(req.headers['x-real-ip'] || ''),
+      forwardedProto: String(req.headers['x-forwarded-proto'] || ''),
+      trustProxy: trust === undefined ? false : trust
+    };
+
     res.json({
+      network,
       username: config.user.username,
       session: {
         maxAgeDays: auth.sessionMaxAgeDays(),

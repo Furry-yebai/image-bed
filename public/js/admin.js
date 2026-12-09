@@ -1362,6 +1362,32 @@
     `;
   }
 
+  /** 反代到应用这一段到底看到了什么：IP 不对时直接在这里给线索 */
+  function renderNet(net) {
+    const el = $('sec-net');
+    if (!el) return;
+    if (!net) {
+      el.textContent = '';
+      el.className = 'sec-net';
+      return;
+    }
+    const fwd = String(net.forwardedFor || '').trim();
+    const ip = escapeHtml(net.ip || '未知');
+
+    if (!fwd) {
+      el.className = 'sec-net is-warn';
+      el.innerHTML = `应用收到的来源是 <code>${ip}</code>，但请求里没有 <code>X-Forwarded-For</code>：反向代理没把真实 IP 传过来，登录日志和 IP 封禁都会按这个地址算。检查网站配置里是否有 <code>proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;</code>，改完记得重启应用（配置只在启动时读取）。`;
+      return;
+    }
+    if (!net.trustProxy) {
+      el.className = 'sec-net is-warn';
+      el.innerHTML = `反向代理已经传了 <code>X-Forwarded-For: ${escapeHtml(fwd)}</code>，但应用没信任它（<code>security.trustProxy</code> 未开启），所以仍按 <code>${ip}</code> 记录。把它设成 <code>1</code> 并重启。`;
+      return;
+    }
+    el.className = 'sec-net';
+    el.innerHTML = `当前连接识别为 <code>${ip}</code>${net.realIp ? ` · X-Real-IP <code>${escapeHtml(net.realIp)}</code>` : ''}${net.forwardedProto ? ` · 协议 <code>${escapeHtml(net.forwardedProto)}</code>` : ''}`;
+  }
+
   async function loadSecurity() {
     try {
       const info = await API.request('/api/admin/security');
@@ -1372,6 +1398,7 @@
       renderCaptcha(info);
 
       renderGuard(info.rateLimit);
+      renderNet(info.network);
       renderLogs(info.rateLimit.logs);
 
       const exts = info.upload.allowedExtensions.map((e) => `<code class="sec-chip">${escapeHtml(e)}</code>`).join('');

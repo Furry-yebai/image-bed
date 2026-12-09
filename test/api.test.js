@@ -612,7 +612,13 @@ test('反代后按 X-Forwarded-For 记录真实 IP', async (t) => {
   assert.equal(r.status, 200);
   const cookie = r.cookies[0].split(';')[0];
 
-  const sec = await request(ctx.port, '/api/admin/security', { cookie });
+  const sec = await request(ctx.port, '/api/admin/security', {
+    cookie,
+    headers: { 'X-Forwarded-For': '203.0.113.9' }
+  });
   assert.equal(sec.data.rateLimit.logs[0].ip, '203.0.113.9', '日志里应是真实访客 IP');
   assert.equal(sec.data.rateLimit.logs[0].ok, true);
+  assert.equal(sec.data.network.ip, '203.0.113.9');
+  assert.equal(sec.data.network.forwardedFor, '203.0.113.9');
+  assert.equal(sec.data.network.trustProxy, 1);
 });

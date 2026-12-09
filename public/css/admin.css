@@ -1267,6 +1267,33 @@
 }
 .sec-empty { margin: 0; font-size: 12.5px; color: var(--text-faint); }
 
+/* 反代诊断：一行说明当前连接识别到的 IP 来源 */
+.sec-net {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-faint);
+  text-wrap: pretty;
+}
+.sec-net code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+.sec-net.is-warn {
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.sec-net.is-warn code {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+}
+
 /* ---------- 人机验证：开关 / 分段 / 表单 ---------- */
 
 .sec-switch-row {
