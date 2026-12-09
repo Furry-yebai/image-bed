@@ -423,6 +423,121 @@
   box-shadow: none;
 }
 
+/* ============================================================
+   页脚：固定贴底，玻璃参数与顶栏镜像
+   ============================================================ */
+
+/* 有页脚的页面：预留等高空间，最后一行内容与提示条都上移 */
+body.has-footer { --footer-h: 48px; }
+
+.site-footer {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  height: var(--footer-h);
+  margin: 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 0;
+  background: var(--header-fill);
+  /* 与顶栏镜像：下沿一道高光、上沿一道反射 */
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 2px 0 -1px rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  transition:
+    background-color var(--dur-slow) var(--ease),
+    border-color var(--dur-slow) var(--ease);
+}
+[data-theme='dark'] .site-footer {
+  box-shadow:
+    inset 0 -1px 0 rgba(255, 255, 255, 0.15),
+    inset 0 2px 0 -1px rgba(255, 255, 255, 0.07);
+}
+
+/* 玻璃厚度：底部柔光 + 顶部冷调反射，方向与顶栏相反 */
+.site-footer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 160% at 88% 150%, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.5) 0%,
+      rgba(255, 255, 255, 0.14) 34%,
+      rgba(255, 255, 255, 0) 66%,
+      rgba(61, 151, 240, 0.06) 100%
+    );
+}
+[data-theme='dark'] .site-footer::after {
+  background:
+    radial-gradient(120% 160% at 88% 150%, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(
+      0deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.025) 34%,
+      rgba(255, 255, 255, 0) 66%,
+      rgba(120, 189, 251, 0.07) 100%
+    );
+}
+
+.footer-inner {
+  position: relative;
+  z-index: 1;
+  max-width: 1320px;
+  height: 100%;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* 动画放在内容层，玻璃本体保持静止，避免重建 backdrop 根 */
+  animation: footerRise 520ms var(--ease-out);
+}
+
+.footer-copy {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  color: var(--text-faint);
+}
+.footer-year {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+}
+.footer-author {
+  color: var(--text-soft);
+  font-weight: 600;
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: color 160ms var(--ease), border-color 160ms var(--ease);
+}
+.footer-author:hover {
+  color: var(--accent-strong);
+  border-bottom-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+[data-theme='dark'] .footer-author:hover { color: var(--accent); }
+.footer-rights { color: var(--text-muted); }
+
+@keyframes footerRise {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* 内容与提示条让位给固定页脚 */
+body.has-footer .page { padding-bottom: calc(var(--space-8) + var(--footer-h)); }
+body.has-footer .toast-wrap { bottom: calc(26px + var(--footer-h)); }
+
 /* ---------- 内容容器 ---------- */
 
 .page {
@@ -582,6 +697,11 @@
   .header-actions .btn-sm { font-size: 0; gap: 0; padding: 0 11px; }
   .header-actions .btn-sm .icon-sm { width: 16px; height: 16px; }
   .page { padding: 18px var(--space-4) var(--space-7); }
+  body.has-footer { --footer-h: 44px; }
+  body.has-footer .page { padding-bottom: calc(var(--space-7) + var(--footer-h)); }
+  body.has-footer .toast-wrap { bottom: calc(var(--space-4) + var(--footer-h)); }
+  .footer-inner { padding: 0 var(--space-4); }
+  .footer-copy { font-size: 12px; gap: 5px; }
   .gallery-tools { margin-bottom: 14px; }
   .gallery-heading h1 { font-size: 23px; }
   .count-pill { display: none; }
