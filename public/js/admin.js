@@ -1280,7 +1280,10 @@
         const left = forever ? 0 : Math.max(0, b.until - Date.now());
         return `
         <div class="ban-row">
-          <code class="ban-ip">${escapeHtml(b.ip)}</code>
+          <div class="ban-ip-cell">
+            <code class="ban-ip">${escapeHtml(b.ip)}</code>
+            ${b.region ? `<small class="ban-region">${escapeHtml(b.region)}</small>` : ''}
+          </div>
           <span class="ban-state ${forever ? 'is-perm' : ''}">${forever ? '永久' : `剩 ${fmtSpan(left)}`}</span>
           <span class="ban-num ban-fails">${b.failures} 次</span>
           <span class="ban-time">${clockText(b.bannedAt)}</span>
@@ -1348,13 +1351,14 @@
     }
     el.innerHTML = `
       <div class="sec-log-head">
-        <span>时间</span><span>结果</span><span>IP</span><span>设备</span><span>说明</span>
+        <span>时间</span><span>结果</span><span>IP</span><span>地区</span><span>设备</span><span>说明</span>
       </div>
       ${rows.map((l) => `
         <div class="sec-log-row">
           <span class="sec-log-time">${clockText(l.at)}</span>
           <span class="sec-log-ok ${l.ok ? 'is-ok' : 'is-fail'}">${l.ok ? '成功' : '失败'}</span>
           <code class="sec-log-ip">${escapeHtml(l.ip)}</code>
+          <span class="sec-log-region">${escapeHtml(l.region || '—')}</span>
           <span class="sec-log-dev">${escapeHtml(l.device || '—')}</span>
           <span class="sec-log-why">${escapeHtml(l.reason || '—')}</span>
         </div>
@@ -1388,6 +1392,26 @@
     el.innerHTML = `当前连接识别为 <code>${ip}</code>${net.realIp ? ` · X-Real-IP <code>${escapeHtml(net.realIp)}</code>` : ''}${net.forwardedProto ? ` · 协议 <code>${escapeHtml(net.forwardedProto)}</code>` : ''}`;
   }
 
+  function renderGeo(geo) {
+    const box = $('geo-enabled');
+    if (box && geo) box.checked = !!geo.enabled;
+  }
+
+  /* 地区是异步查的：这次没拿到就过一会儿再拉一次，最多 4 次 */
+  let geoRetryTimer = null;
+  let geoRetryCount = 0;
+  function scheduleGeoRefresh(geo) {
+    if (!geo) return;
+    if (!geo.pending) {
+      geoRetryCount = 0;
+      return;
+    }
+    if (geoRetryCount >= 4) return;
+    geoRetryCount += 1;
+    clearTimeout(geoRetryTimer);
+    geoRetryTimer = setTimeout(loadSecurity, 1200);
+  }
+
   async function loadSecurity() {
     try {
       const info = await API.request('/api/admin/security');
@@ -1399,6 +1423,8 @@
 
       renderGuard(info.rateLimit);
       renderNet(info.network);
+      renderGeo(info.geo);
+      scheduleGeoRefresh(info.geo);
       renderLogs(info.rateLimit.logs);
 
       const exts = info.upload.allowedExtensions.map((e) => `<code class="sec-chip">${escapeHtml(e)}</code>`).join('');
@@ -1659,6 +1685,23 @@
     $('ban-list').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-unban]');
       if (btn) unbanIp(btn.dataset.unban);
+    });
+    $('geo-enabled').addEventListener('change', async (e) => {
+      const enabled = e.target.checked;
+      e.target.disabled = true;
+      try {
+        const res = await API.request('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ geoLookup: { enabled } })
+        });
+        saveHint(res, enabled ? '已开启登录地区识别' : '已关闭登录地区识别');
+        await loadSecurity();
+      } catch (err) {
+        e.target.checked = !enabled;
+        Toast.error(err.message);
+      } finally {
+        e.target.disabled = false;
+      }
     });
     $('cap-save').addEventListener('click', saveCaptcha);
     $('cap-types').addEventListener('click', (e) => {

@@ -595,7 +595,8 @@ test('反代后按 X-Forwarded-For 记录真实 IP', async (t) => {
     security: {
       trustProxy: 1,
       loginRateLimit: { windowMs: 60000, max: 5, banMs: 60000 },
-      captcha: { enabled: false, type: 'image' }
+      captcha: { enabled: false, type: 'image' },
+      geoLookup: { enabled: false }
     }
   });
   const ctx = await startServer(config);
@@ -621,4 +622,32 @@ test('反代后按 X-Forwarded-For 记录真实 IP', async (t) => {
   assert.equal(sec.data.network.ip, '203.0.113.9');
   assert.equal(sec.data.network.forwardedFor, '203.0.113.9');
   assert.equal(sec.data.network.trustProxy, 1);
+});
+
+test('安全设置：地区识别开关可保存与校验', async (t) => {
+  const { config, dir } = makeConfig();
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const cookie = (await login(ctx.port)).cookie;
+
+  const info = await request(ctx.port, '/api/admin/security', { cookie });
+  assert.equal(info.data.geo.enabled, false, '测试配置里默认关闭');
+
+  const on = await request(ctx.port, '/api/admin/settings', {
+    method: 'POST', cookie, json: { geoLookup: { enabled: true } }
+  });
+  assert.equal(on.status, 200);
+  assert.ok(on.data.changed.includes('geo'));
+
+  const after = await request(ctx.port, '/api/admin/security', { cookie });
+  assert.equal(after.data.geo.enabled, true, '开启后立即生效');
+
+  const bad = await request(ctx.port, '/api/admin/settings', {
+    method: 'POST', cookie, json: { geoLookup: { enabled: 'yes' } }
+  });
+  assert.equal(bad.status, 400);
 });

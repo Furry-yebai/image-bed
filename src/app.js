@@ -9,6 +9,7 @@ const Gallery = require('./gallery');
 const Categories = require('./categories');
 const Auth = require('./auth');
 const createBans = require('./bans');
+const { createGeo } = require('./geo');
 const { extractEmbeddedVideo } = require('./motion');
 
 async function migrateEmbeddedMotionPhotos(storage, gallery) {
@@ -162,7 +163,8 @@ function createApp(config, options = {}) {
   const gallery = Gallery(db);
   const categories = Categories(db);
   const bans = createBans(db);
-  const auth = Auth(config).attachBans(bans);
+  const geo = createGeo(config, options.geoFetch ? { fetchImpl: options.geoFetch } : {});
+  const auth = Auth(config).attachBans(bans).attachGeo(geo);
 
   app.use(express.json({ limit: '64kb' }));
   app.use(securityHeaders(config));
@@ -171,7 +173,7 @@ function createApp(config, options = {}) {
   app.use('/api', require('./routes/auth')({ config, auth }));
   const apiRoutes = require('./routes/api');
   app.use('/api', apiRoutes.createApiRouter({
-    config, storage, gallery, auth, categories,
+    config, storage, gallery, auth, categories, geo,
     persist: typeof options.persistConfig === 'function' ? options.persistConfig : null
   }));
   app.use('/', apiRoutes.createFileRouter({ config, storage, gallery }));
@@ -220,7 +222,7 @@ function createApp(config, options = {}) {
     );
   });
 
-  app.context = { config, db, dataDir, storage, gallery, auth, categories, bans };
+  app.context = { config, db, dataDir, storage, gallery, auth, categories, bans, geo };
 
   migrateEmbeddedMotionPhotos(storage, gallery).catch((e) => {
     console.error(`[motion] 迁移失败: ${e.message}`);

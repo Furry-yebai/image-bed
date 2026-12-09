@@ -54,6 +54,9 @@
       "banMs": 900000
     },
     "loginLogSize": 50,
+    "geoLookup": {
+      "enabled": true
+    },
     "captcha": {
       "enabled": false,
       "type": "image",

@@ -80,7 +80,7 @@ function serveFile(storage, relPath, req, res) {
 
 module.exports = { createApiRouter, createFileRouter };
 
-function createApiRouter({ config, storage, gallery, auth, categories, persist }) {
+function createApiRouter({ config, storage, gallery, auth, categories, geo, persist }) {
   const router = express.Router();
   const shape = publicShape;
 
@@ -295,8 +295,29 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
       trustProxy: trust === undefined ? false : trust
     };
 
+    const logs = auth.loginLogs(20);
+    if (geo) logs.forEach((l) => geo.attach(l));
+
+    const bans = auth.listBans().map((b) => {
+      if (geo) geo.ensure(b.ip);
+      return {
+        ip: b.ip,
+        failures: b.failures,
+        reason: b.reason || '',
+        bannedAt: b.banned_at,
+        until: b.expires_at,
+        hits: b.hits,
+        lastAt: b.last_at,
+        region: geo ? geo.cachedLabel(b.ip) : ''
+      };
+    });
+
     res.json({
       network,
+      geo: {
+        enabled: geo ? geo.enabled() : false,
+        pending: logs.some((l) => l.geoPending) || bans.some((b) => !b.region)
+      },
       username: config.user.username,
       session: {
         maxAgeDays: auth.sessionMaxAgeDays(),
@@ -317,16 +338,8 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
         banMs: auth.rlBanMs,
         options: RATE_LIMIT_OPTIONS,
         blocked: auth.failedLogins(),
-        bans: auth.listBans().map((b) => ({
-          ip: b.ip,
-          failures: b.failures,
-          reason: b.reason || '',
-          bannedAt: b.banned_at,
-          until: b.expires_at,
-          hits: b.hits,
-          lastAt: b.last_at
-        })),
-        logs: auth.loginLogs(20)
+        bans,
+        logs
       },
       upload: {
         maxFileSizeMB: config.upload.maxFileSizeMB,
@@ -405,6 +418,15 @@ function createApiRouter({ config, storage, gallery, auth, categories, persist }
       config.security = config.security || {};
       config.security.loginRateLimit = next;
       changed.push('rateLimit');
+    }
+
+    if (body.geoLookup && typeof body.geoLookup === 'object') {
+      if (typeof body.geoLookup.enabled !== 'boolean') {
+        return res.status(400).json({ error: '地区识别开关需要是 true 或 false' });
+      }
+      config.security = config.security || {};
+      config.security.geoLookup = { enabled: body.geoLookup.enabled };
+      changed.push('geo');
     }
 
     if (!changed.length) return res.status(400).json({ error: '没有需要保存的设置' });

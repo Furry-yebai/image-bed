@@ -1413,7 +1413,7 @@
 .sec-log-head,
 .sec-log-row {
   display: grid;
-  grid-template-columns: 112px 56px minmax(96px, 132px) minmax(92px, 1fr) minmax(96px, 1.1fr);
+  grid-template-columns: 104px 54px minmax(86px, 122px) minmax(84px, 116px) minmax(88px, 1fr) minmax(92px, 1.1fr);
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
@@ -1448,6 +1448,7 @@
   color: var(--danger);
 }
 .sec-log-ip,
+.sec-log-region,
 .sec-log-dev,
 .sec-log-why {
   overflow: hidden;
@@ -1459,6 +1460,7 @@
   font-size: 11.5px;
   color: var(--text-soft);
 }
+.sec-log-region { color: var(--text-muted); }
 .sec-log-dev { color: var(--text-soft); }
 .sec-log-why { color: var(--text-faint); }
 
@@ -1468,14 +1470,16 @@
     grid-template-columns: auto auto minmax(0, 1fr);
     grid-template-areas:
       'time ok ip'
-      'dev dev why';
+      'dev dev region'
+      'why why why';
     row-gap: 4px;
   }
   .sec-log-time { grid-area: time; }
   .sec-log-ok { grid-area: ok; }
   .sec-log-ip { grid-area: ip; justify-self: end; }
   .sec-log-dev { grid-area: dev; }
-  .sec-log-why { grid-area: why; justify-self: end; }
+  .sec-log-region { grid-area: region; justify-self: end; }
+  .sec-log-why { grid-area: why; justify-self: start; }
 }
 
 @media (max-width: 760px) {
@@ -1573,10 +1577,23 @@
 }
 .ban-row + .ban-row { border-top: 1px solid var(--border); }
 .ban-row:hover { background: var(--hover); }
+.ban-ip-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
 .ban-ip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
   color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ban-region {
+  font-size: 11px;
+  color: var(--text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1617,7 +1634,7 @@
       'meta btn';
     row-gap: 6px;
   }
-  .ban-ip { grid-area: ip; }
+  .ban-ip-cell { grid-area: ip; }
   .ban-state { grid-area: state; }
   .ban-fails { grid-area: meta; }
   .ban-hits,

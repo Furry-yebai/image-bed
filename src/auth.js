@@ -93,16 +93,26 @@ class Auth {
     this.config.session.maxAgeDays = days;
   }
 
-  /** 记一条登录日志：成功与否、来源 IP、设备、原因 */
+  /** 记一条登录日志：成功与否、来源 IP、设备、原因；地区由 geo 异步补上 */
   recordLogin({ ip, ua, ok, reason }) {
-    this.logs.unshift({
+    const entry = {
       at: Date.now(),
       ip: (ip || 'unknown').slice(0, 64),
       device: describeUa(ua),
       ok: !!ok,
-      reason: reason || ''
-    });
+      reason: reason || '',
+      region: ''
+    };
+    this.logs.unshift(entry);
     if (this.logs.length > this.logLimit) this.logs.length = this.logLimit;
+    if (this.geo) this.geo.attach(entry);
+    return entry;
+  }
+
+  /** 挂上地区查询，没挂就只有 IP */
+  attachGeo(geo) {
+    this.geo = geo || null;
+    return this;
   }
 
   loginLogs(limit = 20) {

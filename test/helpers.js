@@ -29,7 +29,10 @@ function makeConfig(overrides = {}) {
       thumb: { width: 200, quality: 70 },
       preview: { maxWidth: 800, quality: 70 }
     },
-    security: { loginRateLimit: { windowMs: 60000, max: 5, banMs: 60000 } }
+    security: {
+      loginRateLimit: { windowMs: 60000, max: 5, banMs: 60000 },
+      geoLookup: { enabled: false }
+    }
   };
 
   /* 先留住默认的 image 配置：Object.assign 会把整个对象换掉 */
