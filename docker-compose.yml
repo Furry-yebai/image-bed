@@ -1,0 +1,21 @@
+name: image-bed
+
+services:
+  image-bed:
+    build: .
+    image: image-bed:latest
+    container_name: image-bed
+    restart: unless-stopped
+    # 只发布到回环地址：1Panel 的 OpenResty 是 host 网络，
+    # 反向代理里填 http://127.0.0.1:3001 即可，3001 不必对公网开放
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      # 配置只读挂载，改完 config/config.json 后 docker compose restart 生效
+      - ./config/config.json:/app/config/config.json:ro
+      # 数据与图片必须在宿主机上，否则重建容器就丢
+      - ./data:/app/data
+      - ./uploads:/app/uploads
+    environment:
+      TZ: Asia/Shanghai
+      NODE_ENV: production

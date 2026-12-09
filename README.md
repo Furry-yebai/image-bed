@@ -83,7 +83,7 @@ npm run dev
 
 **不需要另外装数据库。** 索引、分类、封禁记录都在 `data/index.db` 这一个 SQLite 文件里，图片在 `uploads/`，两者都在项目目录内，所以备份和迁移就是把这两个目录拷走（先停服务，或把 `index.db-wal` 一起带上）。真正的外部依赖只有两样：Node.js 运行时和磁盘空间。
 
-下面以 Ubuntu/Debian + Nginx + systemd 为例，假设域名 `img.example.com`。
+下面以 Ubuntu/Debian + Nginx + systemd 为例，假设域名 `img.example.com`。**服务器上装了 1Panel 的话可以跳过这一段，直接看后面的「用 1Panel 部署」。**
 
 ### 1. 装运行时
 
@@ -220,6 +220,91 @@ sudo systemctl restart image-bed     # pm2 用 pm2 reload image-bed
 | 后台 / 直链 404 | systemd 的 `WorkingDirectory` 不对，`data/`、`uploads/` 指错地方 |
 | sharp 报 `Could not load the "sharp" module` | 在别的平台装过 `node_modules`，删掉重新 `npm ci` |
 | 想换端口 | 改 `config.json` 的 `port` 或环境变量 `PORT`，同时改 Nginx `proxy_pass` |
+
+## 用 1Panel 部署
+
+1Panel 的「网站」反向代理是 OpenResty（host 网络，所以代理到 `127.0.0.1:端口` 就能通），应用本身跑在 Docker 里。仓库里已经放好 `Dockerfile` 和 `docker-compose.yml`，照下面走即可，**不需要在宿主机装 Node，也不需要装数据库**。
+
+### 1. 把代码放到 /opt
+
+1Panel 面板「主机 → 文件」里在 `/opt` 新建 `image-bed` 目录，或用终端：
+
+```bash
+sudo mkdir -p /opt/image-bed && cd /opt/image-bed
+git clone https://github.com/Furry-yebai/image-bed.git .
+```
+
+### 2. 写配置，生成密码哈希
+
+```bash
+cp config/config.example.json config/config.json
+docker compose build                        # 第一次构建，几分钟
+docker compose run --rm -it image-bed node scripts/hashpass.js
+```
+
+把脚本输出的 bcrypt 哈希填进 `config/config.json` 的 `user.passwordHash`，并改这几项：
+
+- `user.username`、`session.secret`（随机长串）
+- `session.cookieSecure`: `true`（站点上了 HTTPS 之后）
+- `security.trustProxy`: `1`（**1Panel 反代后面必须填**，否则后台看到的来源 IP 全是内网地址，一个人输错密码就可能把整站访客都封掉）
+
+镜像里已经带了 bcryptjs，所以用 `docker compose run` 算哈希，宿主机不用装 Node。
+
+### 3. 启动容器
+
+```bash
+docker compose up -d
+docker compose logs -f --tail=50
+```
+
+看到 `[image-bed] 已启动: http://localhost:3000` 就成了。容器内监听 3000，只发布到宿主机回环 `127.0.0.1:3001`，公网碰不到。
+
+### 4. 在 1Panel 建反向代理站点
+
+「网站 → 创建网站 → 反向代理」：
+
+- 主域名：`img.example.com`（先在域名商加 A 记录指向服务器）
+- 代理地址：`http://127.0.0.1:3001`
+- 保存后进「网站 → HTTPS」申请 Let's Encrypt 证书，打开「强制 HTTPS」
+
+再进「网站 → 配置文件」，在 `server { }` 里补一行，否则 50MB 的图会被拦成 413：
+
+```nginx
+client_max_body_size 64m;
+```
+
+保存后 OpenResty 会自动 reload；回 `config/config.json` 把 `session.cookieSecure` 改成 `true`，执行 `docker compose restart`。
+
+### 5. 备份与更新
+
+数据和图片都落在宿主机目录：`/opt/image-bed/data`、`/opt/image-bed/uploads`，重建容器不会丢。
+
+- **备份**：「计划任务 → 备份目录」分别备份 `data` 与 `uploads`，可存本地或对象存储。SQLite 是 WAL 模式，整个 `data` 目录一起备份（含 `index.db-wal`、`index.db-shm`）即可；想拿单文件快照就先 `docker compose stop`，拷完再 `docker compose start`。
+- **更新**：`cd /opt/image-bed && git pull && docker compose up -d --build`。
+- **看日志**：1Panel「容器 → image-bed → 日志」，或 `docker compose logs -f`。
+
+### 6. 用 1Panel「编排」管理（可选）
+
+不想用命令行，就在「容器 → 编排 → 创建编排」里粘贴 `docker-compose.yml` 的内容，但把构建上下文和挂载改成绝对路径：
+
+```yaml
+services:
+  image-bed:
+    build:
+      context: /opt/image-bed
+    container_name: image-bed
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3001:3000"
+    volumes:
+      - /opt/image-bed/config/config.json:/app/config/config.json:ro
+      - /opt/image-bed/data:/app/data
+      - /opt/image-bed/uploads:/app/uploads
+    environment:
+      TZ: Asia/Shanghai
+```
+
+同理，用 1Panel「运行环境 → Node.js」也能跑（本质还是容器），但要自己把 `config/config.json`、`data`、`uploads` 挂到宿主机，启动命令写 `node server.js`，别把 `npm ci` 放进去——每次重启都会重装依赖。
 
 ## 标记规则
 

@@ -1,0 +1,12 @@
+node_modules
+data
+uploads
+config/config.json
+.git
+.github
+test
+.workbuddy
+.verify
+*.log
+*.tmp
+.DS_Store
