@@ -409,6 +409,30 @@ npm test
 
 预览图已经取消：只保留缩略图，点开大图直接加载原图。旧记录里的预览图会在启动时自动删除并回收体积。
 
+### 跨域引用
+
+图片是公开资源，`/i/` 下的响应统一带这几个头，可以放心贴到任意域名的博客、论坛或画册里：
+
+| 响应头 | 值 | 作用 |
+|---|---|---|
+| `Access-Control-Allow-Origin` | `*` | 跨域 `fetch`、canvas 取图不再被拦 |
+| `Cross-Origin-Resource-Policy` | `cross-origin` | 对方站点开了 `Cross-Origin-Embedder-Policy` 也能正常显示 |
+| `Access-Control-Expose-Headers` | `Content-Length, Content-Range, …` | 断点续传类脚本能读到长度与范围 |
+| `Access-Control-Allow-Methods` | `GET, HEAD, OPTIONS` | 预检直接放行 |
+| `X-Robots-Tag` | `noindex, noimageindex` | 图片不被搜索引擎收录 |
+
+```html
+<img src="https://pic.yebaiwn.top/i/海边日落.jpg" alt="海边日落" loading="lazy">
+```
+
+Markdown 里直接写图片地址也可以。**注意**：如果前面套了 Cloudflare 并开了「Hotlink Protection（防盗链）」，它会在到达本站之前就拦掉来自其它域名的请求——表现为图片在某些站点能显示、博客上却是裂图，这时要在 Cloudflare 后台关掉，或把博客域名加进白名单。
+
+### 爬虫规则
+
+`public/robots.txt` 禁止抓取 `/manage.html`、`/login.html`、`/upload.html`、`/api/` 与 `/i/`（图片），画廊首页允许抓取。后台与登录页另外在 HTML 里加了 `<meta name="robots">`，服务端也补了 `X-Robots-Tag: noindex, nofollow, noarchive`。
+
+图片的 `noimageindex` 意味着**不会出现在 Google 图片搜索**里，但正常嵌入使用不受影响（`robots.txt` 只约束爬虫抓取，不影响 `<img>` 加载）。
+
 ## 登录与安全
 
 登录可以要求人机验证，在后台「安全管理」里切换：

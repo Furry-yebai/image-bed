@@ -185,6 +185,10 @@ function createApp(config, options = {}) {
     if (req.path === '/' || req.path.endsWith('.html')) {
       res.setHeader('Cache-Control', 'no-store');
     }
+    /* 后台与登录页不参与收录；robots.txt 之外的第二道保险 */
+    if (req.path === '/manage.html' || req.path === '/login.html' || req.path === '/upload.html') {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
     next();
   });
 

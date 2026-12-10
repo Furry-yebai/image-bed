@@ -596,6 +596,20 @@ function createFileRouter({ config, storage, gallery }) {
   const router = express.Router();
   const KINDS = new Set(['thumb', 'preview', 'motion']);
 
+  /* 图片是公开资源：允许博客等外部站点直接引用，也允许 canvas/脚本读取。
+     同时对爬虫声明「不索引」，避免被图片搜索收录。 */
+  router.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges, Content-Disposition');
+    res.setHeader('Timing-Allow-Origin', '*');
+    res.setHeader('X-Robots-Tag', 'noindex, noimageindex');
+    /* 带 Range 等自定义头的跨域请求会先发预检，这里直接放行 */
+    if (req.method === 'OPTIONS') return res.status(204).end();
+    next();
+  });
+
   /* 去掉路径末段的扩展名：/i/abc.jpg → abc，/i/abc/thumb.webp → thumb */
   function stripExt(name) {
     const s = String(name || '');

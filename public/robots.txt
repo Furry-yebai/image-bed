@@ -1,0 +1,10 @@
+# 夜白的图床 · 爬虫规则
+# 画廊（/）可以抓取；后台、登录页、接口与图片文件不允许收录。
+# 图片同时带 X-Robots-Tag: noindex, noimageindex，双保险。
+
+User-agent: *
+Disallow: /manage.html
+Disallow: /login.html
+Disallow: /upload.html
+Disallow: /api/
+Disallow: /i/

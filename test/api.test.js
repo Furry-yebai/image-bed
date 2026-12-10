@@ -699,3 +699,58 @@ test('上传并发数可配置且被校验', async (t) => {
   });
   assert.equal(bad.status, 400);
 });
+
+test('图片直链可跨域引用，且对爬虫声明不索引', async (t) => {
+  const { config, dir } = makeConfig();
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const cookie = (await login(ctx.port)).cookie;
+  const up = await request(ctx.port, '/api/upload', {
+    method: 'POST',
+    cookie,
+    form: form([{ name: 'blog-ref.jpg', data: await makeJpeg(320, 240), type: 'image/jpeg' }])
+  });
+  assert.equal(up.status, 201);
+  const id = up.data.created[0].id;
+
+  const img = await request(ctx.port, `/i/${id}.jpg`, {
+    headers: { Origin: 'https://blog.example.com' }
+  });
+  assert.equal(img.status, 200);
+  assert.equal(img.res.headers.get('access-control-allow-origin'), '*');
+  assert.equal(img.res.headers.get('cross-origin-resource-policy'), 'cross-origin');
+  assert.match(img.res.headers.get('x-robots-tag') || '', /noimageindex/);
+  assert.match(img.res.headers.get('access-control-expose-headers') || '', /Content-Range/);
+
+  const pre = await request(ctx.port, `/i/${id}.jpg`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'https://blog.example.com', 'Access-Control-Request-Headers': 'range' }
+  });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.res.headers.get('access-control-allow-origin'), '*');
+});
+
+test('robots.txt 禁止后台与图片，后台页面带 noindex', async (t) => {
+  const { config, dir } = makeConfig();
+  const ctx = await startServer(config);
+  t.after(async () => {
+    await stopServer(ctx);
+    cleanup(dir);
+  });
+
+  const robots = await request(ctx.port, '/robots.txt');
+  assert.equal(robots.status, 200);
+  assert.match(robots.res.headers.get('content-type') || '', /text\/plain/);
+  assert.match(robots.text, /Disallow: \/manage\.html/);
+  assert.match(robots.text, /Disallow: \/i\//);
+  assert.match(robots.text, /Disallow: \/api\//);
+
+  const manage = await request(ctx.port, '/manage.html');
+  assert.equal(manage.status, 200);
+  assert.match(manage.res.headers.get('x-robots-tag') || '', /noindex/);
+  assert.match(manage.text, /name="robots"/);
+});
