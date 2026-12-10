@@ -106,7 +106,9 @@
     btnHdr.addEventListener('click', (e) => { e.stopPropagation(); showHdrOriginal(); });
     btnLive.addEventListener('click', (e) => { e.stopPropagation(); toggleLive(); });
     overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
-    stage.addEventListener('dblclick', () => setScale(scale > 1 ? 1 : 2.5));
+    stage.addEventListener('dblclick', (e) => {
+      setScale(scale > 1 ? 1 : 2.5, scale > 1 ? null : { x: e.clientX, y: e.clientY });
+    });
 
     window.addEventListener('keydown', onKey);
     stage.addEventListener('wheel', onWheel, { passive: false });
@@ -173,8 +175,37 @@
     }
   }
 
-  function setScale(s) {
-    scale = Math.min(6, Math.max(1, s));
+  /* 放大上限按图片真实像素算：1:1 需要的倍数 ≈ 原图宽 / 当前排版宽。
+     超高清大图（8K 那种）能被放大到看得清细节，小图也不会被放到毫无意义。 */
+  const MAX_SCALE = 32;
+
+  function maxScale() {
+    const media = mediaEl();
+    if (!media) return 8;
+    const natural = media.naturalWidth || media.videoWidth || 0;
+    const shown = media.clientWidth || 0;
+    if (!natural || !shown) return 8;
+    /* 允许到原图 1:1 再多留 50%，下限 8 倍，上限 32 倍 */
+    return Math.min(MAX_SCALE, Math.max(8, (natural / shown) * 1.5));
+  }
+
+  /* 缩放时让光标（或双指中点）下那一点保持不动，8K 图能直接怼到想看的角落 */
+  function setScale(s, origin) {
+    const next = Math.min(maxScale(), Math.max(1, s));
+    const media = mediaEl();
+    if (origin && media && next !== scale) {
+      /* 变换原点在图片中心：缩放不移动中心，平移是纯加法，
+         所以布局中心 = 当前 rect 中心 - 平移量 */
+      const rect = media.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2 - translateX;
+      const cy = rect.top + rect.height / 2 - translateY;
+      const k = next / scale;
+      translateX = origin.x - cx - (origin.x - cx - translateX) * k;
+      translateY = origin.y - cy - (origin.y - cy - translateY) * k;
+    }
+    scale = next;
+    /* 缩回 1 倍时归位，否则图片会停在偏心的位置 */
+    if (scale === 1) { translateX = 0; translateY = 0; }
     applyTransform();
   }
 
@@ -533,7 +564,7 @@
     if (!overlay) return;
     e.preventDefault();
     const delta = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    setScale(scale * delta);
+    setScale(scale * delta, { x: e.clientX, y: e.clientY });
   }
 
   function onMouseDown(e) {
@@ -573,9 +604,13 @@
   function onTouchMove(e) {
     if (!touchStart) return;
     if (touchStart.pin != null && e.touches.length === 2) {
-      const d = dist(e.touches[0], e.touches[1]);
+      const t0 = e.touches[0];
+      const t1 = e.touches[1];
+      const d = dist(t0, t1);
+      /* 用相邻两次的距离比：若一直除初始距离，连乘会让双指缩放快得离谱 */
       const factor = d / touchStart.pin;
-      setScale(Math.min(6, Math.max(1, scale * factor)));
+      touchStart.pin = d;
+      setScale(scale * factor, { x: (t0.clientX + t1.clientX) / 2, y: (t0.clientY + t1.clientY) / 2 });
       e.preventDefault();
       return;
     }
